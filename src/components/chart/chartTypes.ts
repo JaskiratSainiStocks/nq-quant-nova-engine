@@ -64,6 +64,7 @@ export type IndicatorPanelView =
   | 'cvd'
   | 'ema'
   | 'dom'
+  | 'hvn'
   | 'style';
 
 export interface ChartStyleCfg {
@@ -153,6 +154,8 @@ export interface HvnIndicatorCfg {
   volRatioThreshold: number;
   maxZones: number;
   hideMitigated: boolean;
+  showHvn: boolean;
+  showLvn: boolean;
   showBadges: boolean;
   showHistoric: boolean;
   historicBars: number;
@@ -267,16 +270,6 @@ export interface DomDepthCfg {
   barHeightPx?: number;
 }
 
-export interface SessionLevelsCfg {
-  enabled: boolean;
-  visible: boolean;
-  showNakedPocs: boolean;
-  showDevelopingVa: boolean;
-  showPriorDay: boolean;
-  showOvernight: boolean;
-  showInitialBalance: boolean;
-  showHistoric: boolean;
-}
 
 export interface ReplaySimPosition {
   side: 'LONG' | 'SHORT';
