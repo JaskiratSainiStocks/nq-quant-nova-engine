@@ -72,31 +72,23 @@ function detectSoftwareGl(): boolean {
   }
 }
 
+const terrainA = new THREE.Color();
+const terrainB = new THREE.Color();
+
 function colorForSignedGex(normSigned: number, out: THREE.Color) {
   const mag = Math.min(Math.abs(normSigned), 1);
   if (mag < 0.015) {
-    out.setRGB(0.05, 0.075, 0.24);
+    out.setHex(0x1a132b);
     return;
   }
   if (normSigned >= 0) {
-    const curved = Math.pow(mag, 0.62);
-    // Neutral obsidian -> crisp emerald on +GEX peaks
-    out.setRGB(
-      0.05 * (1 - curved) + 0.03 * curved,
-      0.075 * (1 - curved) + 0.88 * curved,
-      0.24 * (1 - curved) + 0.62 * curved,
-    );
+    if (mag < 0.5) out.copy(terrainA.setHex(0x8b5cf6)).lerp(terrainB.setHex(0xddd6fe), mag * 2);
+    else out.copy(terrainA.setHex(0xddd6fe)).lerp(terrainB.setHex(0xffffff), Math.min(1, (mag - 0.5) * 2));
   } else {
-    const curved = Math.pow(mag, 0.54);
-    // Neutral obsidian -> vivid crimson-red on -GEX valleys
-    out.setRGB(
-      0.05 * (1 - curved) + 1.0 * curved,
-      0.075 * (1 - curved) + 0.08 * curved,
-      0.24 * (1 - curved) + 0.26 * curved,
-    );
+    if (mag < 0.5) out.copy(terrainA.setHex(0x3b0764)).lerp(terrainB.setHex(0x9333ea), mag * 2);
+    else out.copy(terrainA.setHex(0x9333ea)).lerp(terrainB.setHex(0xa78bfa), Math.min(1, (mag - 0.5) * 2));
   }
 }
-
 function fmtUsdMillions(v: number): string {
   const m = v / 1_000_000;
   return `${m >= 0 ? '+' : ''}${m.toFixed(2)}M`;
@@ -110,7 +102,7 @@ function fmtCompactStrike(s: number): string {
 
 function createAxisLabelSprite(
   text: string,
-  color = '#97A2BC',
+  color = '#A9A0C4',
   scaleX = 2.6,
   scaleY = 0.66,
 ): THREE.Sprite {
@@ -150,7 +142,6 @@ export function GexHeatmap3D({
   marketSymbol,
   priceTrail = [],
   netGex = null,
-  netDex = null,
   vixSpot = null,
   feedModeBadge,
   feedReason,
@@ -338,8 +329,8 @@ export function GexHeatmap3D({
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x06080d);
-    scene.fog = new THREE.Fog(0x06080d, 46, 108);
+    scene.background = new THREE.Color(0x09070f);
+    scene.fog = new THREE.Fog(0x09070f, 46, 108);
 
     const pmrem = new THREE.PMREMGenerator(renderer);
     scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
@@ -357,26 +348,26 @@ export function GexHeatmap3D({
     controls.maxPolarAngle = Math.PI * 0.86;
     controls.target.set(0, -0.35, 0);
 
-    const hemi = new THREE.HemisphereLight(0xaebcff, 0x3a0a24, 0.55);
+    const hemi = new THREE.HemisphereLight(0xddd6fe, 0x181326, 0.55);
     scene.add(hemi);
 
-    const keyLight = new THREE.DirectionalLight(0xe8edff, 1.7);
+    const keyLight = new THREE.DirectionalLight(0xf8f7fc, 1.7);
     keyLight.position.set(14, 24, 14);
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight(0x8fa8ff, 1.1);
+    const rimLight = new THREE.DirectionalLight(0x8b5cf6, 1.1);
     rimLight.position.set(-16, 10, -14);
     scene.add(rimLight);
 
-    const underLight = new THREE.DirectionalLight(0xff3b5c, 1.85);
+    const underLight = new THREE.DirectionalLight(0xa78bfa, 1.85);
     underLight.position.set(6, -24, 16);
     scene.add(underLight);
 
-    const underFill = new THREE.DirectionalLight(0xff7d98, 0.9);
+    const underFill = new THREE.DirectionalLight(0xa78bfa, 0.9);
     underFill.position.set(-14, -18, -14);
     scene.add(underFill);
 
-    const grid = new THREE.GridHelper(26, 26, 0x3a4a86, 0x18203c);
+    const grid = new THREE.GridHelper(26, 26, 0x4c3b78, 0x1a132b);
     grid.position.y = 0;
     const gridMats = Array.isArray(grid.material) ? grid.material : [grid.material];
     for (const m of gridMats) {
@@ -389,7 +380,7 @@ export function GexHeatmap3D({
     const zeroPlaneGeo = new THREE.PlaneGeometry(X_WIDTH + 1.2, Z_DEPTH + 1.2);
     zeroPlaneGeo.rotateX(-Math.PI / 2);
     const zeroPlaneMat = new THREE.MeshBasicMaterial({
-      color: 0x0f172a,
+      color: 0x110d1b,
       transparent: true,
       opacity: 0.09,
       side: THREE.DoubleSide,
@@ -416,7 +407,7 @@ export function GexHeatmap3D({
       new THREE.Vector3(-hw, 6.2, -hd),
     ];
     const frameGeo = new THREE.BufferGeometry().setFromPoints(framePts);
-    const frameMat = new THREE.LineBasicMaterial({ color: 0x4a5fb0, transparent: true, opacity: 0.6 });
+    const frameMat = new THREE.LineBasicMaterial({ color: 0x4c3b78, transparent: true, opacity: 0.6 });
     const frameLines = new THREE.LineSegments(frameGeo, frameMat);
     scene.add(frameLines);
 
@@ -485,7 +476,7 @@ export function GexHeatmap3D({
     scene.add(surfaceMesh);
 
     const wireMat = new THREE.MeshBasicMaterial({
-      color: 0x8fa8ff,
+      color: 0x8b5cf6,
       wireframe: true,
       transparent: true,
       opacity: 0.09,
@@ -506,8 +497,8 @@ export function GexHeatmap3D({
       opacity: 0.98,
     });
     const trailTubeMat = new THREE.MeshStandardMaterial({
-      color: 0xf0abfc,
-      emissive: 0xa855f7,
+      color: 0xc4b5fd,
+      emissive: 0x8b5cf6,
       emissiveIntensity: 1.05,
       roughness: 0.2,
       metalness: 0.1,
@@ -532,7 +523,7 @@ export function GexHeatmap3D({
     const fwdDotGeo = new THREE.SphereGeometry(0.11, 10, 10);
     const fwdDotMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
-      emissive: 0x8fa8ff,
+      emissive: 0x8b5cf6,
       emissiveIntensity: 0.9,
       roughness: 0.2,
       metalness: 0.1,
@@ -550,7 +541,7 @@ export function GexHeatmap3D({
     scene.add(forwardDotsBottom);
 
     const fwdDashedMat = new THREE.LineDashedMaterial({
-      color: 0x8fa8ff,
+      color: 0x8b5cf6,
       dashSize: 0.42,
       gapSize: 0.3,
       transparent: true,
@@ -566,7 +557,7 @@ export function GexHeatmap3D({
     const fwdRingGeo = new THREE.RingGeometry(0.32, 0.48, 32);
     fwdRingGeo.rotateX(-Math.PI / 2);
     const fwdRingMat = new THREE.MeshBasicMaterial({
-      color: 0x8fa8ff,
+      color: 0x8b5cf6,
       transparent: true,
       opacity: 0.92,
       side: THREE.DoubleSide,
@@ -582,7 +573,7 @@ export function GexHeatmap3D({
     // 3. Big Bright Purple Live Spot Sphere + Vertical Beacon Column (spans bottom-to-top)
     const spotBeaconGeo = new THREE.CylinderGeometry(0.055, 0.055, 1, 12);
     const spotBeaconMat = new THREE.MeshBasicMaterial({
-      color: 0xd8b4fe,
+      color: 0xc4b5fd,
       transparent: true,
       opacity: 0.85,
     });
@@ -592,7 +583,7 @@ export function GexHeatmap3D({
 
     const spotSphereGeo = new THREE.SphereGeometry(0.32, 32, 32);
     const spotSphereMat = new THREE.MeshStandardMaterial({
-      color: 0xe9d5ff,
+      color: 0xede9fe,
       emissive: 0x9333ea,
       emissiveIntensity: 0.95,
       roughness: 0.16,
@@ -605,7 +596,7 @@ export function GexHeatmap3D({
     const spotRingGeo = new THREE.RingGeometry(0.46, 0.62, 48);
     spotRingGeo.rotateX(-Math.PI / 2);
     const spotRingMat = new THREE.MeshBasicMaterial({
-      color: 0xc084fc,
+      color: 0xa78bfa,
       transparent: true,
       opacity: 0.9,
       side: THREE.DoubleSide,
@@ -629,7 +620,7 @@ export function GexHeatmap3D({
     const spotGeo = new THREE.PlaneGeometry(Z_DEPTH + 1.4, 14.5);
     spotGeo.rotateY(Math.PI / 2);
     const spotMat = new THREE.MeshBasicMaterial({
-      color: 0xa855f7,
+      color: 0x8b5cf6,
       transparent: true,
       opacity: 0.08,
       side: THREE.DoubleSide,
@@ -643,7 +634,7 @@ export function GexHeatmap3D({
     const spotLinePos = new Float32Array(GRID_Z * 3);
     const spotLineGeo = new THREE.BufferGeometry();
     spotLineGeo.setAttribute('position', new THREE.BufferAttribute(spotLinePos, 3));
-    const spotLineMat = new THREE.LineBasicMaterial({ color: 0xc084fc, transparent: true, opacity: 0.65 });
+    const spotLineMat = new THREE.LineBasicMaterial({ color: 0xa78bfa, transparent: true, opacity: 0.65 });
     const spotRidgeLine = new THREE.Line(spotLineGeo, spotLineMat);
     spotRidgeLine.visible = false;
     scene.add(spotRidgeLine);
@@ -662,9 +653,9 @@ export function GexHeatmap3D({
       return mesh;
     };
 
-    const callWallLine = createWallStrip(0x2fe6b8);
-    const putWallLine = createWallStrip(0xff5478);
-    const flipLine = createWallStrip(0xffb84d);
+    const callWallLine = createWallStrip(0xa78bfa);
+    const putWallLine = createWallStrip(0xa78bfa);
+    const flipLine = createWallStrip(0xf8f7fc);
 
     let rafId = 0;
     let renderBusy = false;
@@ -811,7 +802,6 @@ export function GexHeatmap3D({
 
       if (cleanTrail.length >= 2) {
         const topPts: THREE.Vector3[] = [];
-        const botPts: THREE.Vector3[] = [];
         const len = cleanTrail.length;
         for (let i = 0; i < len; i++) {
           const u = i / (len - 1);
@@ -820,33 +810,21 @@ export function GexHeatmap3D({
           const { y } = sampleSmoothField(nx, nz);
           const x = (nx - 0.5) * X_WIDTH;
           const z = (nz - 0.5) * Z_DEPTH;
-          // Stay visibly clear above terrain on top, AND visibly clear below terrain on bottom
-          const yTop = Math.max(y, 0) + 0.36;
-          const yBot = Math.min(y, 0) - 0.36;
-          topPts.push(new THREE.Vector3(x, yTop, z));
-          botPts.push(new THREE.Vector3(x, yBot, z));
+          topPts.push(new THREE.Vector3(x, y + 0.08, z));
         }
 
         const curveTop = new THREE.CatmullRomCurve3(topPts);
-        const curveBot = new THREE.CatmullRomCurve3(botPts);
         const sampledTop = curveTop.getPoints(Math.min(MAX_TRAIL_DOTS, Math.max(48, len * 3)));
-        const sampledBot = curveBot.getPoints(Math.min(MAX_TRAIL_DOTS, Math.max(48, len * 3)));
 
         trailLineTop.geometry.dispose();
         trailLineTop.geometry = new THREE.BufferGeometry().setFromPoints(sampledTop);
         trailLineTop.visible = true;
-
-        trailLineBottom.geometry.dispose();
-        trailLineBottom.geometry = new THREE.BufferGeometry().setFromPoints(sampledBot);
-        trailLineBottom.visible = true;
+        trailLineBottom.visible = false;
 
         trailTubeTop.geometry.dispose();
         trailTubeTop.geometry = new THREE.TubeGeometry(curveTop, 64, 0.058, 8, false);
         trailTubeTop.visible = true;
-
-        trailTubeBottom.geometry.dispose();
-        trailTubeBottom.geometry = new THREE.TubeGeometry(curveBot, 64, 0.058, 8, false);
-        trailTubeBottom.visible = true;
+        trailTubeBottom.visible = false;
       } else {
         trailLineTop.visible = false;
         trailLineBottom.visible = false;
@@ -863,32 +841,24 @@ export function GexHeatmap3D({
         // Aggregate Spot-Strike GEX across ALL active expirations at curSpot (plus slice value at SPOT_NZ)
         let spotColW = 0;
         let spotColSum = 0;
-        let spotColYWeighted = 0;
         for (const s of normSamples) {
           const dx = spotNx - s.nx;
           if (dx > cutoffX || dx < -cutoffX) continue;
           const w = Math.exp(-(dx * dx * inv2SigmaX2));
           spotColW += w;
           spotColSum += w * s.rawGex;
-          spotColYWeighted += w * s.val;
         }
         const { y: sliceY, rawGex: sliceRawGex } = sampleSmoothField(spotNx, SPOT_NZ);
         const spotAggregateRawGex = spotColW > 1e-8 ? spotColSum / spotColW : sliceRawGex;
         const aggNet = dataRef.current.netGex;
         const isNegSpotRegime = aggNet !== null && Number.isFinite(aggNet) ? aggNet < 0 : spotAggregateRawGex < 0;
 
-        // Compute representative signed elevation from both Spot slice and full strike column so Spot beacon never floats in green +Y when regime is -GEX
-        const colNorm = spotColW > 1e-8 ? spotColYWeighted / spotColW : 0;
-        const colSignedY = Math.sign(colNorm) * Math.pow(Math.min(Math.abs(colNorm), 1), peakPower) * 5.8 * boost;
-        const effectiveSpotY = isNegSpotRegime ? Math.min(sliceY, colSignedY, -0.2) : Math.max(sliceY, colSignedY, 0.2);
+        const spotYTop = sliceY + 0.08;
+        const pinHeight = 0.16;
 
-        const spotYTop = Math.max(sliceY, 0) + 0.45;
-        const spotYBot = Math.min(sliceY, isNegSpotRegime ? effectiveSpotY : 0) - 0.45;
-        const pinHeight = Math.max(spotYTop - spotYBot, 1.4);
-
-        const regimeColorHex = isNegSpotRegime ? 0xff5478 : 0x2fe6b8;
-        const regimeSphereHex = isNegSpotRegime ? 0xfecdd3 : 0xd1fae5;
-        const regimeEmissiveHex = isNegSpotRegime ? 0xe11d48 : 0x059669;
+        const regimeColorHex = isNegSpotRegime ? 0xa78bfa : 0xa78bfa;
+        const regimeSphereHex = isNegSpotRegime ? 0xf5d0fe : 0xede9fe;
+        const regimeEmissiveHex = isNegSpotRegime ? 0xa78bfa : 0x6d28d9;
         spotBeaconMat.color.setHex(regimeColorHex);
         spotRingMat.color.setHex(regimeColorHex);
         spotPlane.material = spotMat;
@@ -897,11 +867,11 @@ export function GexHeatmap3D({
         spotSphereMat.color.setHex(regimeSphereHex);
         spotSphereMat.emissive.setHex(regimeEmissiveHex);
 
-        spotBeaconPin.position.set(spotX, (spotYTop + spotYBot) * 0.5, spotZ);
+        spotBeaconPin.position.set(spotX, spotYTop, spotZ);
         spotBeaconPin.scale.set(1, pinHeight, 1);
         spotBeaconPin.visible = true;
 
-        const sphereY = isNegSpotRegime ? spotYBot : spotYTop;
+        const sphereY = spotYTop;
         spotSphereMesh.position.set(spotX, sphereY, spotZ);
         spotSphereMesh.visible = true;
 
@@ -945,7 +915,7 @@ export function GexHeatmap3D({
         forwardDotsTop.count = fwdDotCount;
         forwardDotsBottom.count = fwdDotCount;
         const fwdTopPts: THREE.Vector3[] = [new THREE.Vector3(spotX, spotYTop, spotZ)];
-        const fwdBotPts: THREE.Vector3[] = [new THREE.Vector3(spotX, spotYBot, spotZ)];
+        const fwdBotPts: THREE.Vector3[] = [new THREE.Vector3(spotX, spotYTop, spotZ)];
         let aheadGexSum = 0;
 
         for (let i = 0; i < fwdDotCount; i++) {
@@ -962,8 +932,8 @@ export function GexHeatmap3D({
           fwdTopPts.push(new THREE.Vector3(x, yTop, z));
           fwdBotPts.push(new THREE.Vector3(x, yBot, z));
 
-          if (normSigned >= 0) _color.setHex(0x2fe6b8);
-          else _color.setHex(0xff5478);
+          if (normSigned >= 0) _color.setHex(0xa78bfa);
+          else _color.setHex(0xa78bfa);
 
           _dummy.rotation.set(0, 0, 0);
           const s = 0.85 + (1 - u) * 0.25;
@@ -1002,7 +972,7 @@ export function GexHeatmap3D({
         const { y: endY } = sampleSmoothField(targetNx, 0.96);
         const targetX = (targetNx - 0.5) * X_WIDTH;
         const targetZ = (0.96 - 0.5) * Z_DEPTH;
-        fwdRingMat.color.setHex(aheadAvgGex >= 0 ? 0x2fe6b8 : 0xff5478);
+        fwdRingMat.color.setHex(aheadAvgGex >= 0 ? 0xa78bfa : 0xa78bfa);
 
         fwdRingTop.position.set(targetX, Math.max(endY, 0) + 0.36, targetZ);
         fwdRingTop.visible = true;
@@ -1020,7 +990,7 @@ export function GexHeatmap3D({
         setAheadSummary(aheadInfo);
 
         sceneRefs.current.spotSurfaceGexUsd = spotAggregateRawGex;
-        sceneRefs.current.spotAnchor3D.set(spotX, (isNegSpotRegime ? spotYBot - 0.75 : spotYTop + 0.95), spotZ);
+        sceneRefs.current.spotAnchor3D.set(spotX, (isNegSpotRegime ? spotYTop - 0.75 : spotYTop + 0.95), spotZ);
         sceneRefs.current.spotAnchorVisible = true;
       } else {
         forwardDotsTop.count = 0;
@@ -1071,11 +1041,11 @@ export function GexHeatmap3D({
         const u = i / 4;
         const px = -hwAxis + u * X_WIDTH;
         const strikeVal = minStrike + u * strikeSpan;
-        const sp = createAxisLabelSprite(fmtCompactStrike(strikeVal), '#cbd5e1', 2.4, 0.62);
+        const sp = createAxisLabelSprite(fmtCompactStrike(strikeVal), '#EDE9FE', 2.4, 0.62);
         sp.position.set(px, -0.32, hdAxis + 0.85);
         axisLabelsGroup.add(sp);
       }
-      const xTitle = createAxisLabelSprite('STRIKE PRICE', '#66718C', 3.0, 0.62);
+      const xTitle = createAxisLabelSprite('STRIKE PRICE', '#6E648B', 3.0, 0.62);
       xTitle.position.set(0, -0.58, hdAxis + 1.65);
       axisLabelsGroup.add(xTitle);
 
@@ -1088,7 +1058,7 @@ export function GexHeatmap3D({
         const nz = exps.length <= 1 ? 0.5 : expIdx / (exps.length - 1);
         const pz = (nz - 0.5) * Z_DEPTH;
         const dte = Math.max(0, Math.round((Date.parse(`${expStr}T20:00:00Z`) - nowAxisMs) / 86_400_000));
-        const sp = createAxisLabelSprite(`${dte}d · ${expStr.slice(5)}`, '#cbd5e1', 2.9, 0.6);
+        const sp = createAxisLabelSprite(`${dte}d · ${expStr.slice(5)}`, '#EDE9FE', 2.9, 0.6);
         sp.position.set(hwAxis + 1.55, -0.25, pz);
         axisLabelsGroup.add(sp);
       }
@@ -1098,9 +1068,9 @@ export function GexHeatmap3D({
       const yMaxPos = Math.max(terrainMaxY, 1.5);
       const yMinNeg = Math.min(terrainMinY, -1.5);
       const yLabels: Array<{ y: number; txt: string; col: string }> = [
-        { y: yMaxPos, txt: `+${peakScaleM >= 10 ? peakScaleM.toFixed(0) : peakScaleM.toFixed(1)}M`, col: '#5CF0C8' },
-        { y: 0, txt: '0 GEX', col: '#97A2BC' },
-        { y: yMinNeg, txt: `-${peakScaleM >= 10 ? peakScaleM.toFixed(0) : peakScaleM.toFixed(1)}M`, col: '#FF7D98' },
+        { y: yMaxPos, txt: `+${peakScaleM >= 10 ? peakScaleM.toFixed(0) : peakScaleM.toFixed(1)}M`, col: '#EDE9FE' },
+        { y: 0, txt: '0 GEX', col: '#A9A0C4' },
+        { y: yMinNeg, txt: `-${peakScaleM >= 10 ? peakScaleM.toFixed(0) : peakScaleM.toFixed(1)}M`, col: '#A78BFA' },
       ];
       for (const item of yLabels) {
         const sp = createAxisLabelSprite(item.txt, item.col, 2.5, 0.62);
@@ -1450,11 +1420,6 @@ export function GexHeatmap3D({
           )}
           <span className="text-emerald-400">+GEX Peaks</span>
           <span className="text-rose-400">-GEX Valleys</span>
-          {netDex !== null && Number.isFinite(netDex) && (
-            <span className={netDex >= 0 ? 'text-sky-300 font-semibold' : 'text-amber-300 font-semibold'}>
-              DEX {fmtUsdMillions(netDex)}
-            </span>
-          )}
           {vixSpot !== null && vixSpot > 0 && (
             <span className="text-amber-400 font-semibold">VIX {vixSpot.toFixed(2)}</span>
           )}
