@@ -188,10 +188,14 @@ export function mergeCandleSeries(
         trustIncomingFootprint && norm.isExactFootprint && !prev.isExactFootprint
           ? norm.v
           : Math.max(norm.v, prev.v);
+      const liveOpen = Number.isFinite(prev.o) && prev.o > 0 ? prev.o : norm.o;
+      const liveClose = Number.isFinite(norm.c) && norm.c > 0 ? norm.c : prev.c;
       map.set(st, {
         ...norm,
-        h: Math.max(norm.h, prev.h),
-        l: Math.min(norm.l, prev.l),
+        o: liveOpen,
+        h: Math.max(norm.h, prev.h, liveOpen, liveClose),
+        l: Math.min(norm.l, prev.l, liveOpen, liveClose),
+        c: liveClose,
         v: mergedV,
         n: Math.max(norm.n || 0, prev.n || 0),
         delta: trustIncomingFootprint ? norm.delta : prev.delta,
