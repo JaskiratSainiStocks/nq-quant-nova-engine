@@ -12,7 +12,6 @@ import type {
   HvnIndicatorCfg,
   OrbCfg,
   PoorHighLowCfg,
-  SessionLevelsCfg,
   SimpleTpoCfg,
   VwapIndicatorCfg,
 } from './chartTypes';
@@ -40,6 +39,7 @@ export interface UnifiedAbsorptionBox {
 }
 
 export interface HvnZoneOut {
+  kind: 'HVN' | 'LVN';
   price: number;
   lowP: number;
   highP: number;
@@ -70,17 +70,6 @@ export interface AnchoredVpSessionOut {
   valPrice: number;
 }
 
-export interface SessionLevelItem {
-  id: string;
-  tag: string;
-  price: number;
-  kind: 'PDH' | 'PDL' | 'PDC' | 'ONH' | 'ONL' | 'IBH' | 'IBL' | 'NPOC' | 'DPOC' | 'DVAH' | 'DVAL';
-  startTs: number;
-  endTs: number | null; // null = extends to right edge (active/unmitigated)
-  mitigated: boolean;
-  color: string;
-  dashed: boolean;
-}
 
 export function fmtCellQty(v: number): string {
   if (!Number.isFinite(v) || v < 0.005) return '0';
@@ -476,9 +465,10 @@ export function computeVwapSeries(
 }
 
 export function computeHvnZones(candles: OrderflowCandle[], cfg: HvnIndicatorCfg): HvnZoneOut[] {
-  if (!cfg.enabled || !candles.length) return [];
+  if (!cfg.enabled || (!cfg.showHvn && !cfg.showLvn) || !candles.length) return [];
 
   interface RawHvnHit {
+    kind: 'HVN' | 'LVN';
     price: number;
     halfH: number;
     vol: number;
@@ -530,10 +520,11 @@ export function computeHvnZones(candles: OrderflowCandle[], cfg: HvnIndicatorCfg
     for (const lv of c.levels) {
       const scaledVol = lv.totalVol / div;
       if (scaledVol < 1) continue;
-      if (lv.totalVol < avgVol * cfg.volRatioThreshold) continue;
+      const isHighNode = cfg.showHvn && lv.totalVol >= avgVol * cfg.volRatioThreshold;
+      const isLowNode = cfg.showLvn && lv.totalVol <= avgVol / Math.max(cfg.volRatioThreshold, 1.01);
+      if (!isHighNode && !isLowNode) continue;
       const dom = Math.max(lv.bidVol, lv.askVol);
       const imbPct = lv.totalVol > 0 ? (dom / lv.totalVol) * 100 : 0;
-      if (imbPct < cfg.minImbalancePct) continue;
       const relPos = (lv.price - c.l) / barRange;
       let side: 'BULL' | 'BEAR';
       if (relPos >= 0.58 && (c.c <= lv.price || lv.bidVol > lv.askVol)) {
@@ -543,15 +534,12 @@ export function computeHvnZones(candles: OrderflowCandle[], cfg: HvnIndicatorCfg
       } else {
         side = lv.askVol >= lv.bidVol ? 'BULL' : 'BEAR';
       }
-      hits.push({
-        price: lv.price,
-        halfH,
-        vol: scaledVol,
-        imbPct,
-        side,
-        originIdx: ci,
-        originTs: c.t,
-      });
+      if (isHighNode && imbPct >= cfg.minImbalancePct) {
+        hits.push({ kind: 'HVN', price: lv.price, halfH, vol: scaledVol, imbPct, side, originIdx: ci, originTs: c.t });
+      }
+      if (isLowNode) {
+        hits.push({ kind: 'LVN', price: lv.price, halfH, vol: scaledVol, imbPct, side, originIdx: ci, originTs: c.t });
+      }
     }
   }
 
@@ -563,6 +551,7 @@ export function computeHvnZones(candles: OrderflowCandle[], cfg: HvnIndicatorCfg
 
   hits.sort((a, b) => b.vol - a.vol);
   interface ClusterAcc {
+    kind: 'HVN' | 'LVN';
     sumVol: number;
     sumPV: number;
     sumImbV: number;
@@ -578,6 +567,7 @@ export function computeHvnZones(candles: OrderflowCandle[], cfg: HvnIndicatorCfg
     let target: ClusterAcc | null = null;
     let bestDist = clusterTol;
     for (const cl of clusters) {
+      if (cl.kind !== h.kind) continue;
       const center = cl.sumPV / cl.sumVol;
       const d = Math.abs(h.price - center);
       if (d <= bestDist) {
@@ -597,6 +587,7 @@ export function computeHvnZones(candles: OrderflowCandle[], cfg: HvnIndicatorCfg
       target.lastOriginIdx = Math.max(target.lastOriginIdx, h.originIdx);
     } else {
       clusters.push({
+        kind: h.kind,
         sumVol: h.vol,
         sumPV: h.price * h.vol,
         sumImbV: h.imbPct * h.vol,
@@ -618,17 +609,24 @@ export function computeHvnZones(candles: OrderflowCandle[], cfg: HvnIndicatorCfg
     const lowP = Math.max(price - maxSpanHalf, cl.lowP);
     const highP = Math.min(price + maxSpanHalf, cl.highP);
 
+    let leftZone = false;
     let mitigatedTs: number | null = null;
+    const leaveBuffer = Math.max(medianStep * 0.12, Math.abs(price) * 0.00002);
     for (let k = cl.lastOriginIdx + 1; k < candles.length; k++) {
       const fc = candles[k];
-      if (side === 'BULL' ? fc.c < lowP : fc.c > highP) {
+      if (!leftZone) {
+        if (fc.c < lowP - leaveBuffer || fc.c > highP + leaveBuffer) leftZone = true;
+        continue;
+      }
+      if (fc.l <= highP && fc.h >= lowP) {
         mitigatedTs = fc.t;
         break;
       }
     }
-    if (cfg.hideMitigated && mitigatedTs !== null) continue;
+    if (mitigatedTs !== null) continue;
 
     rawZones.push({
+      kind: cl.kind,
       price,
       lowP,
       highP,
@@ -647,10 +645,12 @@ export function computeHvnZones(candles: OrderflowCandle[], cfg: HvnIndicatorCfg
 
   const minSep = Math.max(medianStep * 1.65, refClose * 0.00038);
   const spaced: HvnZoneOut[] = [];
+  const counts: Record<'HVN' | 'LVN', number> = { HVN: 0, LVN: 0 };
   for (const z of rawZones) {
-    if (spaced.some((s) => Math.abs(s.price - z.price) < minSep)) continue;
+    if (counts[z.kind] >= cfg.maxZones) continue;
+    if (spaced.some((s) => s.kind === z.kind && Math.abs(s.price - z.price) < minSep)) continue;
     spaced.push(z);
-    if (spaced.length >= cfg.maxZones) break;
+    counts[z.kind] += 1;
   }
   return spaced;
 }
@@ -795,240 +795,6 @@ function buildProfileForGroup(
  * - Developing POC / VAH / VAL (dPOC, dVAH, dVAL) for active session (zero lookahead!)
  * - Naked POCs (nPOC) from completed prior daily sessions not yet touched by subsequent candles
  */
-export function computeSessionLevels(
-  candles: OrderflowCandle[],
-  cfg: SessionLevelsCfg,
-): { items: SessionLevelItem[]; nakedCount: number; summaryText: string } {
-  if (!cfg.enabled || candles.length === 0) {
-    return { items: [], nakedCount: 0, summaryText: 'Off' };
-  }
-
-  const dayGroups: Array<{ key: string; candles: OrderflowCandle[]; endIndex: number }> = [];
-  for (let i = 0; i < candles.length; i++) {
-    const c = candles[i];
-    const k = getFuturesSessionDayKey(c.t);
-    const last = dayGroups[dayGroups.length - 1];
-    if (!last || last.key !== k) {
-      dayGroups.push({ key: k, candles: [c], endIndex: i });
-    } else {
-      last.candles.push(c);
-      last.endIndex = i;
-    }
-  }
-
-  const items: SessionLevelItem[] = [];
-  const curGroup = dayGroups[dayGroups.length - 1];
-  const prevGroup = dayGroups.length >= 2 ? dayGroups[dayGroups.length - 2] : null;
-
-  // 1. Prior Day High / Low / Close
-  if (cfg.showPriorDay && prevGroup && prevGroup.candles.length > 0) {
-    let pdh = -Infinity;
-    let pdl = Infinity;
-    for (const c of prevGroup.candles) {
-      if (c.h > pdh) pdh = c.h;
-      if (c.l < pdl) pdl = c.l;
-    }
-    const pdc = prevGroup.candles[prevGroup.candles.length - 1].c;
-    const anchorT = curGroup.candles[0].t;
-    items.push(
-      { id: `pdh:${prevGroup.key}`, tag: 'PDH', price: pdh, kind: 'PDH', startTs: anchorT, endTs: null, mitigated: false, color: '#8FA8FF', dashed: true },
-      { id: `pdl:${prevGroup.key}`, tag: 'PDL', price: pdl, kind: 'PDL', startTs: anchorT, endTs: null, mitigated: false, color: '#FF5478', dashed: true },
-      { id: `pdc:${prevGroup.key}`, tag: 'PDC', price: pdc, kind: 'PDC', startTs: anchorT, endTs: null, mitigated: false, color: '#97A2BC', dashed: true },
-    );
-  }
-
-  // 2. Overnight Globex High / Low (18:00 ET -> 09:30 ET) on current session
-  if (cfg.showOvernight && curGroup) {
-    let onh = -Infinity;
-    let onl = Infinity;
-    let onStartTs = 0;
-    for (const c of curGroup.candles) {
-      const m = getZoneParts(c.t, 'ET').minutesFromMidnight;
-      const isOvernight = m >= 18 * 60 || m < 9 * 60 + 30;
-      if (isOvernight) {
-        if (!onStartTs) onStartTs = c.t;
-        if (c.h > onh) onh = c.h;
-        if (c.l < onl) onl = c.l;
-      }
-    }
-    if (onStartTs > 0 && Number.isFinite(onh) && Number.isFinite(onl)) {
-      items.push(
-        { id: `onh:${curGroup.key}`, tag: 'ONH', price: onh, kind: 'ONH', startTs: onStartTs, endTs: null, mitigated: false, color: '#B69CFF', dashed: true },
-        { id: `onl:${curGroup.key}`, tag: 'ONL', price: onl, kind: 'ONL', startTs: onStartTs, endTs: null, mitigated: false, color: '#B69CFF', dashed: true },
-      );
-    }
-  }
-
-  // 3. Initial Balance (09:30 – 10:30 ET) on current session
-  if (cfg.showInitialBalance && curGroup) {
-    let ibh = -Infinity;
-    let ibl = Infinity;
-    let ibStartTs = 0;
-    for (const c of curGroup.candles) {
-      const m = getZoneParts(c.t, 'ET').minutesFromMidnight;
-      if (m >= 9 * 60 + 30 && m < 10 * 60 + 30) {
-        if (!ibStartTs) ibStartTs = c.t;
-        if (c.h > ibh) ibh = c.h;
-        if (c.l < ibl) ibl = c.l;
-      }
-    }
-    if (ibStartTs > 0 && Number.isFinite(ibh) && Number.isFinite(ibl)) {
-      items.push(
-        { id: `ibh:${curGroup.key}`, tag: 'IBH', price: ibh, kind: 'IBH', startTs: ibStartTs, endTs: null, mitigated: false, color: '#2FE6B8', dashed: false },
-        { id: `ibl:${curGroup.key}`, tag: 'IBL', price: ibl, kind: 'IBL', startTs: ibStartTs, endTs: null, mitigated: false, color: '#FF7D98', dashed: false },
-      );
-    }
-  }
-
-  // 4. Developing Value Area (current session live evolution — strictly up to current active candle)
-  if (cfg.showDevelopingVa && curGroup && curGroup.candles.length >= 2) {
-    const devProf = buildProfileForGroup(curGroup.key, curGroup.candles, 64, 0.7);
-    const dStart = curGroup.candles[0].t;
-    items.push(
-      { id: `dpoc:${curGroup.key}`, tag: 'dPOC', price: devProf.pocPrice, kind: 'DPOC', startTs: dStart, endTs: null, mitigated: false, color: '#FFB84D', dashed: false },
-      { id: `dvah:${curGroup.key}`, tag: 'dVAH', price: devProf.vahPrice, kind: 'DVAH', startTs: dStart, endTs: null, mitigated: false, color: '#6F8BFF', dashed: true },
-      { id: `dval:${curGroup.key}`, tag: 'dVAL', price: devProf.valPrice, kind: 'DVAL', startTs: dStart, endTs: null, mitigated: false, color: '#6F8BFF', dashed: true },
-    );
-  }
-
-  // 5. Naked POCs from prior completed sessions (plus mitigated history when showHistoric is on)
-  let nakedCount = 0;
-  if (cfg.showNakedPocs && dayGroups.length >= 2) {
-    const priorGroups = dayGroups.slice(0, -1).slice(-14);
-    for (const pg of priorGroups) {
-      if (pg.candles.length < 3) continue;
-      const prof = buildProfileForGroup(pg.key, pg.candles, 64, 0.7);
-      const pocP = prof.pocPrice;
-      const startScanIdx = pg.endIndex + 1;
-      let touched = false;
-      let touchTs: number | null = null;
-      for (let ci = startScanIdx; ci < candles.length; ci++) {
-        const fc = candles[ci];
-        if (fc.l <= pocP && fc.h >= pocP) {
-          touched = true;
-          touchTs = fc.t;
-          break;
-        }
-      }
-      if (!touched) {
-        nakedCount += 1;
-        items.push({
-          id: `npoc:${pg.key}`,
-          tag: `nPOC ${pg.key.slice(5)}`,
-          price: pocP,
-          kind: 'NPOC',
-          startTs: pg.candles[pg.candles.length - 1].t,
-          endTs: null,
-          mitigated: false,
-          color: '#FFD166',
-          dashed: true,
-        });
-      } else if (cfg.showHistoric && touchTs !== null) {
-        items.push({
-          id: `npoc_mit:${pg.key}`,
-          tag: `hPOC ${pg.key.slice(5)}`,
-          price: pocP,
-          kind: 'NPOC',
-          startTs: pg.candles[pg.candles.length - 1].t,
-          endTs: touchTs,
-          mitigated: true,
-          color: '#FFC861',
-          dashed: true,
-        });
-      }
-    }
-  }
-
-  // 6. Historic Session Key Levels (prior completed sessions bounded to each session's window)
-  if (cfg.showHistoric && dayGroups.length >= 2) {
-    const priorGroups = dayGroups.slice(0, -1).slice(-14);
-    for (let gi = 0; gi < priorGroups.length; gi++) {
-      const pg = priorGroups[gi];
-      if (pg.candles.length < 2) continue;
-      const pgStartTs = pg.candles[0].t;
-      const pgEndTs = pg.candles[pg.candles.length - 1].t;
-
-      if (cfg.showPriorDay && gi >= 1) {
-        const prevPg = priorGroups[gi - 1];
-        if (prevPg.candles.length > 0) {
-          let pdh = -Infinity;
-          let pdl = Infinity;
-          for (const c of prevPg.candles) {
-            if (c.h > pdh) pdh = c.h;
-            if (c.l < pdl) pdl = c.l;
-          }
-          const pdc = prevPg.candles[prevPg.candles.length - 1].c;
-          items.push(
-            { id: `hist_pdh:${pg.key}`, tag: 'hPDH', price: pdh, kind: 'PDH', startTs: pgStartTs, endTs: pgEndTs, mitigated: true, color: '#8FA8FF', dashed: true },
-            { id: `hist_pdl:${pg.key}`, tag: 'hPDL', price: pdl, kind: 'PDL', startTs: pgStartTs, endTs: pgEndTs, mitigated: true, color: '#FF5478', dashed: true },
-            { id: `hist_pdc:${pg.key}`, tag: 'hPDC', price: pdc, kind: 'PDC', startTs: pgStartTs, endTs: pgEndTs, mitigated: true, color: '#97A2BC', dashed: true },
-          );
-        }
-      }
-
-      if (cfg.showOvernight) {
-        let onh = -Infinity;
-        let onl = Infinity;
-        let onStartTs = 0;
-        for (const c of pg.candles) {
-          const m = getZoneParts(c.t, 'ET').minutesFromMidnight;
-          if (m >= 18 * 60 || m < 9 * 60 + 30) {
-            if (!onStartTs) onStartTs = c.t;
-            if (c.h > onh) onh = c.h;
-            if (c.l < onl) onl = c.l;
-          }
-        }
-        if (onStartTs > 0 && Number.isFinite(onh) && Number.isFinite(onl)) {
-          items.push(
-            { id: `hist_onh:${pg.key}`, tag: 'hONH', price: onh, kind: 'ONH', startTs: onStartTs, endTs: pgEndTs, mitigated: true, color: '#B69CFF', dashed: true },
-            { id: `hist_onl:${pg.key}`, tag: 'hONL', price: onl, kind: 'ONL', startTs: onStartTs, endTs: pgEndTs, mitigated: true, color: '#B69CFF', dashed: true },
-          );
-        }
-      }
-
-      if (cfg.showInitialBalance) {
-        let ibh = -Infinity;
-        let ibl = Infinity;
-        let ibStartTs = 0;
-        for (const c of pg.candles) {
-          const m = getZoneParts(c.t, 'ET').minutesFromMidnight;
-          if (m >= 9 * 60 + 30 && m < 10 * 60 + 30) {
-            if (!ibStartTs) ibStartTs = c.t;
-            if (c.h > ibh) ibh = c.h;
-            if (c.l < ibl) ibl = c.l;
-          }
-        }
-        if (ibStartTs > 0 && Number.isFinite(ibh) && Number.isFinite(ibl)) {
-          items.push(
-            { id: `hist_ibh:${pg.key}`, tag: 'hIBH', price: ibh, kind: 'IBH', startTs: ibStartTs, endTs: pgEndTs, mitigated: true, color: '#2FE6B8', dashed: false },
-            { id: `hist_ibl:${pg.key}`, tag: 'hIBL', price: ibl, kind: 'IBL', startTs: ibStartTs, endTs: pgEndTs, mitigated: true, color: '#FF7D98', dashed: false },
-          );
-        }
-      }
-
-      if (cfg.showDevelopingVa && pg.candles.length >= 3) {
-        const histProf = buildProfileForGroup(pg.key, pg.candles, 64, 0.7);
-        items.push(
-          { id: `hist_dpoc:${pg.key}`, tag: `POC ${pg.key.slice(5)}`, price: histProf.pocPrice, kind: 'DPOC', startTs: pgStartTs, endTs: pgEndTs, mitigated: true, color: '#FFB84D', dashed: false },
-          { id: `hist_dvah:${pg.key}`, tag: 'hVAH', price: histProf.vahPrice, kind: 'DVAH', startTs: pgStartTs, endTs: pgEndTs, mitigated: true, color: '#6F8BFF', dashed: true },
-          { id: `hist_dval:${pg.key}`, tag: 'hVAL', price: histProf.valPrice, kind: 'DVAL', startTs: pgStartTs, endTs: pgEndTs, mitigated: true, color: '#6F8BFF', dashed: true },
-        );
-      }
-    }
-  }
-
-  const dpocItem = items.find((i) => i.kind === 'DPOC');
-  const summaryParts: string[] = [];
-  if (dpocItem) summaryParts.push(`dPOC ${fmtAxisPrice(dpocItem.price)}`);
-  if (nakedCount > 0) summaryParts.push(`${nakedCount} nPOC`);
-  return {
-    items,
-    nakedCount,
-    summaryText: summaryParts.length > 0 ? summaryParts.join(' · ') : `${items.length} lvls`,
-  };
-}
-
-// #12 Delta Flip / Zero-Cross Signal Detector
 export interface DeltaFlipSignalOut {
   index: number;
   ts: number;
