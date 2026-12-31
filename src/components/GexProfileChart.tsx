@@ -848,7 +848,25 @@ export function GexProfileChart({
 
         <div className="flex flex-wrap items-center gap-1.5 text-[10.5px]">
           {hasSurface && (
-  >
+            <div className="flex items-center gap-0.5 rounded-md bg-slate-200/70 p-0.5 dark:bg-slate-800">
+              {([
+                { id: 'all', label: 'All' },
+                { id: '2', label: '≤2D' },
+                { id: '7', label: '≤7D' },
+                { id: '30', label: '≤30D' },
+                { id: '90', label: '≤90D' },
+              ] as const).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setDteHorizon(opt.id)}
+                  className={`rounded px-1.5 py-0.5 font-mono transition-colors ${dteHorizon === opt.id ? 'control-lit font-semibold' : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'}`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 
