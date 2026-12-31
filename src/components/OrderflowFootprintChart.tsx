@@ -11575,7 +11575,7 @@ export function OrderflowFootprintChart({
                         </select>
                       </label>
                     </div>
-                    <div className="grid grid-cols-3 gap-2 p-2 rounded border border-line bg-surface-1">
+                    <div className="grid grid-cols-2 gap-2 p-2 rounded border border-line bg-surface-1">
                       <label className="space-y-1">
                         <span className="block text-[10px] text-slate-400">Color</span>
                         <input
@@ -12069,7 +12069,7 @@ export function OrderflowFootprintChart({
                           type="checkbox"
                           checked={showCvdPane}
                           onChange={(e) => setShowCvdPane(e.target.checked)}
-                          className="accent-teal-500"
+                          className="accent-violet-500"
                         />
                         <span>Enabled</span>
                       </label>
@@ -12079,8 +12079,8 @@ export function OrderflowFootprintChart({
                         <span className="block text-[10px] text-slate-400">Up CVD Candle</span>
                         <input
                           type="color"
-                          value={cvdCfg.lineColor}
-                          onChange={(e) => setCvdCfg((p) => ({ ...p, lineColor: e.target.value }))}
+                          value={cvdCfg.posBarColor}
+                          onChange={(e) => setCvdCfg((p) => ({ ...p, posBarColor: e.target.value }))}
                           className="w-full h-6 bg-transparent border-0 cursor-pointer"
                         />
                       </label>
@@ -12088,8 +12088,8 @@ export function OrderflowFootprintChart({
                         <span className="block text-[10px] text-slate-400">Down CVD Candle</span>
                         <input
                           type="color"
-                          value={cvdCfg.posBarColor}
-                          onChange={(e) => setCvdCfg((p) => ({ ...p, posBarColor: e.target.value }))}
+                          value={cvdCfg.negBarColor}
+                          onChange={(e) => setCvdCfg((p) => ({ ...p, negBarColor: e.target.value }))}
                           className="w-full h-6 bg-transparent border-0 cursor-pointer"
                         />
                       </label>
@@ -12105,7 +12105,7 @@ export function OrderflowFootprintChart({
                           step={0.25}
                           value={cvdCfg.lineWidth}
                           onChange={(e) => setCvdCfg((p) => ({ ...p, lineWidth: Number(e.target.value) }))}
-                          className="w-full accent-teal-500"
+                          className="w-full accent-violet-500"
                         />
                       </label>
                       <label className="space-y-1">
