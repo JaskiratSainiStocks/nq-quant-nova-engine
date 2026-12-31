@@ -6890,8 +6890,11 @@ export function OrderflowFootprintChart({
     const bearBodiesBatch: number[] = [];
 
     const coalesceSubPx = batchSolidOhlc && colW < 2;
-    const bullColMap = coalesceSubPx ? new Map<number, [number, number, number, number, number, number]>() : null;
-    const bearColMap = coalesceSubPx ? new Map<number, [number, number, number, number, number, number]>() : null;
+    // At sub-pixel zoom, collapse each screen column into one OHLC candle. Keep the
+    // first open and last close so live bars cannot become overlapping bull/bear blobs.
+    const compressedCandleMap = coalesceSubPx
+      ? new Map<number, { highY: number; lowY: number; bodyX: number; bodyW: number; open: number; close: number }>()
+      : null;
 
     for (let idx = 0; idx < nCandles; idx++) {
       const cx = candleLeft + (idx + visibleWindow.firstBarSlot) * colW;
@@ -7529,16 +7532,20 @@ export function OrderflowFootprintChart({
 
         if (batchSolidOhlc) {
           if (coalesceSubPx) {
-            const targetMap = isBull ? bullColMap! : bearColMap!;
-            const existing = targetMap.get(wickX);
-            const bodyBot = bodyTop + bodyH;
+            const existing = compressedCandleMap!.get(wickX);
             if (existing) {
-              if (yH < existing[0]) existing[0] = yH;
-              if (yL > existing[1]) existing[1] = yL;
-              if (bodyTop < existing[3]) existing[3] = bodyTop;
-              if (bodyBot > existing[5]) existing[5] = bodyBot;
+              existing.highY = Math.min(existing.highY, yH);
+              existing.lowY = Math.max(existing.lowY, yL);
+              existing.close = c.c;
             } else {
-              targetMap.set(wickX, [yH, yL, bodyX, bodyTop, bodyW, bodyBot]);
+              compressedCandleMap!.set(wickX, {
+                highY: yH,
+                lowY: yL,
+                bodyX,
+                bodyW,
+                open: c.o,
+                close: c.c,
+              });
             }
           } else if (isBull) {
             bullWicksBatch.push(wickX, yH, yL);
@@ -7672,13 +7679,16 @@ export function OrderflowFootprintChart({
     }
 
     if (coalesceSubPx) {
-      bullColMap!.forEach(([yH, yL, bX, bTop, bW, bBot], wX) => {
-        bullWicksBatch.push(wX, yH, yL);
-        bullBodiesBatch.push(bX, bTop, bW, Math.max(1, bBot - bTop));
-      });
-      bearColMap!.forEach(([yH, yL, bX, bTop, bW, bBot], wX) => {
-        bearWicksBatch.push(wX, yH, yL);
-        bearBodiesBatch.push(bX, bTop, bW, Math.max(1, bBot - bTop));
+      compressedCandleMap!.forEach((bar, wX) => {
+        const isBull = bar.close >= bar.open;
+        const wickBatch = isBull ? bullWicksBatch : bearWicksBatch;
+        const bodyBatch = isBull ? bullBodiesBatch : bearBodiesBatch;
+        const yOpen = priceToY(bar.open);
+        const yClose = priceToY(bar.close);
+        const bodyTop = Math.round(Math.min(yOpen, yClose));
+        const bodyBot = Math.round(Math.max(yOpen, yClose));
+        wickBatch.push(wX, bar.highY, bar.lowY);
+        bodyBatch.push(bar.bodyX, bodyTop, bar.bodyW, Math.max(1, bodyBot - bodyTop));
       });
     }
 
