@@ -1,4 +1,4 @@
-import { useMemo, useState, type MouseEvent } from 'react';
+import { useEffect, useMemo, useState, type MouseEvent } from 'react';
 import { computeStrikeGexAndDexAccuracyPct, type GexStrikeRow, type GexSurfacePoint, type OptionRow } from '../lib/quantMath';
 import {
   getButterflyCloudMeta,
@@ -44,9 +44,9 @@ interface GexProfileChartProps {
   maxClouds?: number;
 }
 
-const PUT_COLOR = '#C4B5FD'; // Purple (Put Gamma / - Delta)
-const CALL_COLOR = '#EDE9FE'; // Warm gold/cream (Call Gamma / + Delta)
-const NET_COLOR = '#A78BFA'; // Crimson/pink (Net Gamma / Net Delta)
+const PUT_COLOR = '#8B5CF6';
+const CALL_COLOR = '#EDE9FE';
+const NET_COLOR = '#C4B5FD';
 
 function formatStrikePrice(px: number): string {
   if (Math.abs(px) >= 1000) return px.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 1 });
@@ -64,9 +64,9 @@ function formatSignedCompact(val: number): string {
 }
 
 function accuracyColorClass(pct: number): string {
-  if (pct >= 85) return 'text-emerald-400';
-  if (pct >= 70) return 'text-sky-400';
-  return 'text-amber-400';
+  if (pct >= 85) return 'text-violet-200';
+  if (pct >= 70) return 'text-violet-300';
+  return 'text-slate-400';
 }
 
 interface ButterflyRowItem {
@@ -86,6 +86,42 @@ interface ButterflyRowItem {
   isFlip: boolean;
 }
 
+interface ButterflyIndicatorSettings {
+  showPuts: boolean;
+  showCalls: boolean;
+  showNet: boolean;
+  putColor: string;
+  callColor: string;
+  netColor: string;
+  opacity: number;
+  rowHeight: number;
+  rowCount: 30 | 45 | 60;
+}
+
+const BUTTERFLY_SETTINGS_KEY = 'quantlab_butterfly_indicator_settings_v1';
+const DEFAULT_BUTTERFLY_SETTINGS: ButterflyIndicatorSettings = {
+  showPuts: true,
+  showCalls: true,
+  showNet: true,
+  putColor: PUT_COLOR,
+  callColor: CALL_COLOR,
+  netColor: NET_COLOR,
+  opacity: 90,
+  rowHeight: 11,
+  rowCount: 45,
+};
+
+function readButterflyIndicatorSettings(): Record<string, ButterflyIndicatorSettings> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const parsed = JSON.parse(localStorage.getItem(BUTTERFLY_SETTINGS_KEY) || '{}');
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    return parsed as Record<string, ButterflyIndicatorSettings>;
+  } catch {
+    return {};
+  }
+}
+
 interface ButterflyPanelProps {
   cloudId: ButterflyCloudId;
   symbolLabel: string;
@@ -93,6 +129,8 @@ interface ButterflyPanelProps {
   callLabel: string;
   netLabel: string;
   items: ButterflyRowItem[];
+  settings: ButterflyIndicatorSettings;
+  onSettingsChange: (patch: Partial<ButterflyIndicatorSettings>) => void;
 }
 
 function ExposureButterflyPanel({
@@ -102,13 +140,16 @@ function ExposureButterflyPanel({
   callLabel,
   netLabel,
   items,
+  settings,
+  onSettingsChange,
 }: ButterflyPanelProps) {
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [hovered, setHovered] = useState<{ item: ButterflyRowItem; x: number; y: number } | null>(null);
   const meta = getButterflyCloudMeta(cloudId);
 
   const hasSplitLegs = useMemo(
-    () => items.some((it) => it.putVal !== null || it.callVal !== null),
-    [items],
+    () => (settings.showPuts && items.some((it) => it.putVal !== null)) || (settings.showCalls && items.some((it) => it.callVal !== null)),
+    [items, settings.showPuts, settings.showCalls],
   );
 
   const maxAbs = useMemo(() => {
@@ -134,6 +175,14 @@ function ExposureButterflyPanel({
         <span className="text-[11px] font-semibold tracking-tight text-slate-100 truncate">
           {meta.label} — {symbolLabel}
         </span>
+        <button
+          type="button"
+          onClick={() => setSettingsOpen((open) => !open)}
+          aria-expanded={settingsOpen}
+          className="rounded border border-[var(--dc-border)] bg-surface-1 px-1.5 py-1 text-[9px] font-semibold text-slate-300 hover:border-violet-400 hover:text-violet-100"
+        >
+          {settingsOpen ? 'Done' : 'Customize'}
+        </button>
         <div className="flex items-center gap-2 text-[9px] text-slate-300 whitespace-nowrap">
           {hasSplitLegs && (
             <>
@@ -153,6 +202,69 @@ function ExposureButterflyPanel({
           </span>
         </div>
       </div>
+
+      {settingsOpen && (
+        <div className="grid grid-cols-2 gap-2 border-b border-line bg-surface-1 p-2 text-[9px] font-mono sm:grid-cols-3">
+          {([
+            ['showPuts', 'Puts', 'putColor'],
+            ['showCalls', 'Calls', 'callColor'],
+            ['showNet', 'Net', 'netColor'],
+          ] as const).map(([visibleKey, label, colorKey]) => (
+            <label key={visibleKey} className="flex min-w-0 items-center gap-1.5 rounded border border-line bg-surface-2 px-2 py-1.5 text-slate-300">
+              <input
+                type="checkbox"
+                checked={settings[visibleKey]}
+                onChange={(event) => onSettingsChange({ [visibleKey]: event.target.checked })}
+                className="accent-violet-500"
+              />
+              <span className="flex-1">{label}</span>
+              <input
+                type="color"
+                aria-label={`${label} cloud color`}
+                value={settings[colorKey]}
+                onChange={(event) => onSettingsChange({ [colorKey]: event.target.value })}
+                className="h-5 w-6 cursor-pointer border-0 bg-transparent p-0"
+              />
+            </label>
+          ))}
+          <label className="flex items-center gap-2 rounded border border-line bg-surface-2 px-2 py-1.5 text-slate-300">
+            <span className="whitespace-nowrap">Opacity {settings.opacity}%</span>
+            <input
+              type="range"
+              min={25}
+              max={100}
+              step={5}
+              value={settings.opacity}
+              onChange={(event) => onSettingsChange({ opacity: Number(event.target.value) })}
+              className="min-w-0 flex-1 accent-violet-500"
+            />
+          </label>
+          <label className="flex items-center gap-2 rounded border border-line bg-surface-2 px-2 py-1.5 text-slate-300">
+            <span>Rows</span>
+            <select
+              value={settings.rowCount}
+              onChange={(event) => onSettingsChange({ rowCount: Number(event.target.value) as 30 | 45 | 60 })}
+              className="min-w-0 flex-1 rounded border border-line bg-surface-0 px-1.5 py-1 text-slate-100"
+            >
+              <option value={30}>30 strikes</option>
+              <option value={45}>45 strikes</option>
+              <option value={60}>60 strikes</option>
+            </select>
+          </label>
+          <label className="flex items-center gap-2 rounded border border-line bg-surface-2 px-2 py-1.5 text-slate-300">
+            <span>Row size {settings.rowHeight}px</span>
+            <input
+              type="range"
+              min={7}
+              max={16}
+              step={1}
+              value={settings.rowHeight}
+              onChange={(event) => onSettingsChange({ rowHeight: Number(event.target.value) })}
+              className="min-w-0 flex-1 accent-violet-500"
+            />
+          </label>
+        </div>
+      )}
 
       {/* Pure zero-text butterfly cloud plot */}
       <div
@@ -174,9 +286,9 @@ function ExposureButterflyPanel({
           ) : items.map((it) => {
             const isHov = hovered?.item.key === it.key;
             const minDrawVal = maxAbs * 0.001;
-            const putW = it.putVal !== null && it.putVal < -minDrawVal ? toPct(it.putVal) : 0;
-            const callW = it.callVal !== null && it.callVal > minDrawVal ? toPct(it.callVal) : 0;
-            const netW = Math.abs(it.netVal) > minDrawVal ? toPct(it.netVal) : 0;
+            const putW = settings.showPuts && it.putVal !== null && it.putVal < -minDrawVal ? toPct(it.putVal) : 0;
+            const callW = settings.showCalls && it.callVal !== null && it.callVal > minDrawVal ? toPct(it.callVal) : 0;
+            const netW = settings.showNet && Math.abs(it.netVal) > minDrawVal ? toPct(it.netVal) : 0;
             const netNeg = it.netVal < 0;
 
             return (
@@ -184,9 +296,8 @@ function ExposureButterflyPanel({
                 key={it.key}
                 onMouseEnter={(e) => onRowMove(it, e)}
                 onMouseMove={(e) => onRowMove(it, e)}
-                className={`relative h-[11px] w-full flex items-center cursor-crosshair transition-colors ${
-                  isHov ? 'bg-white/[0.10]' : it.isSpot ? 'bg-sky-400/[0.10]' : ''
-                }`}
+                className={`relative w-full flex items-center cursor-crosshair transition-colors ${isHov ? 'bg-white/[0.10]' : it.isSpot ? 'bg-white/[0.08]' : ''}`}
+                style={{ height: settings.rowHeight }}
               >
                 {/* Put wing (LEFT of 0, purple — thin & long) */}
                 {putW > 0 && (
@@ -195,8 +306,8 @@ function ExposureButterflyPanel({
                     style={{
                       right: '50%',
                       width: `${putW}%`,
-                      backgroundColor: PUT_COLOR,
-                      opacity: isHov ? 1 : 0.9,
+                      backgroundColor: settings.putColor,
+                      opacity: isHov ? 1 : settings.opacity / 100,
                     }}
                   />
                 )}
@@ -208,8 +319,8 @@ function ExposureButterflyPanel({
                     style={{
                       left: '50%',
                       width: `${callW}%`,
-                      backgroundColor: CALL_COLOR,
-                      opacity: isHov ? 1 : 0.92,
+                      backgroundColor: settings.callColor,
+                      opacity: isHov ? 1 : settings.opacity / 100,
                     }}
                   />
                 )}
@@ -221,8 +332,8 @@ function ExposureButterflyPanel({
                     style={{
                       ...(netNeg ? { right: '50%' } : { left: '50%' }),
                       width: `${netW}%`,
-                      backgroundColor: NET_COLOR,
-                      opacity: isHov ? 1 : 0.98,
+                      backgroundColor: settings.netColor,
+                      opacity: isHov ? 1 : settings.opacity / 100,
                     }}
                   />
                 )}
@@ -631,6 +742,17 @@ export function GexProfileChart({
     () => (cloudPrefs?.butterflyClouds ? readSavedButterflyPair(cloudPrefs) : localPair),
     [cloudPrefs, localPair],
   );
+  const [cloudSettings, setCloudSettings] = useState<Record<string, ButterflyIndicatorSettings>>(() => readButterflyIndicatorSettings());
+  useEffect(() => {
+    try { localStorage.setItem(BUTTERFLY_SETTINGS_KEY, JSON.stringify(cloudSettings)); } catch { /* storage can be unavailable */ }
+  }, [cloudSettings]);
+  const updateCloudSettings = (index: number, patch: Partial<ButterflyIndicatorSettings>) => {
+    setCloudSettings((current) => ({
+      ...current,
+      [String(index)]: { ...DEFAULT_BUTTERFLY_SETTINGS, ...current[String(index)], ...patch },
+    }));
+  };
+
   const [localMarketFeedClouds, setLocalMarketFeedClouds] = useState<ButterflyCloudId[]>(() => {
     const saved = sanitizeButterflyCloudList(cloudPrefs?.marketFeedButterflyClouds, 10);
     return saved ?? readLocalMarketFeedButterflyClouds() ?? DEFAULT_MARKET_FEED_BUTTERFLY_CLOUDS;
@@ -674,23 +796,28 @@ export function GexProfileChart({
     [staticData, fallbackFeed, dteHorizon, nqSpot],
   );
 
-  const buildSlotItems = (slotId: ButterflyCloudId): ButterflyRowItem[] => {
+  const buildSlotItems = (slotId: ButterflyCloudId, rowCount: number): ButterflyRowItem[] => {
     const meta = getButterflyCloudMeta(slotId);
     const feed = meta.feed === 'daily' ? resolvedStatic : resolvedDelayed;
     if (slotId === 'volume_delta' || meta.metric === 'vp_delta') {
-      return buildVolumeDeltaButterflyItems(feed, maxRows, nqSpot, chain);
+      return buildVolumeDeltaButterflyItems(feed, rowCount, nqSpot, chain);
     }
     if (slotId === 'iv_walls') {
-      return buildIvWallButterflyItems(feed, maxRows, nqSpot, chain);
+      return buildIvWallButterflyItems(feed, rowCount, nqSpot, chain);
     }
-    return buildButterflyItems(feed, meta.metric as 'gex' | 'dex', maxRows, nqSpot, chain, underlyingSpot);
+    return buildButterflyItems(feed, meta.metric as 'gex' | 'dex', rowCount, nqSpot, chain, underlyingSpot);
   };
 
-  const activePanels = activeCloudIds.map((slot) => ({
-    slot,
-    meta: getButterflyCloudMeta(slot),
-    items: buildSlotItems(slot),
-  }));
+  const activePanels = activeCloudIds.map((slot, index) => {
+    const settings = { ...DEFAULT_BUTTERFLY_SETTINGS, ...cloudSettings[String(index)] };
+    return {
+      slot,
+      meta: getButterflyCloudMeta(slot),
+      settings,
+      items: buildSlotItems(slot, settings.rowCount),
+      index,
+    };
+  });
   const hasSurface = (delayedData?.surface?.length || staticData?.surface?.length || surface.length) > 0;
 
   return (
@@ -795,7 +922,7 @@ export function GexProfileChart({
                       : ''
                 }`}
           >
-            {activePanels.map(({ slot, meta, items }, idx) => {
+            {activePanels.map(({ slot, meta, items, settings, index }, idx) => {
               const isVp = slot === 'volume_delta' || meta.metric === 'vp_delta';
               return (
                 <ExposureButterflyPanel
@@ -806,6 +933,8 @@ export function GexProfileChart({
                   callLabel={isVp ? 'Call Vol/OI' : slot === 'iv_walls' ? 'Call IV' : meta.metric === 'gex' ? 'Call γ' : '+ Δ'}
                   netLabel={isVp ? 'Net' : slot === 'iv_walls' ? 'IV Skew' : meta.metric === 'gex' ? 'Net γ' : 'Net Δ'}
                   items={items}
+                  settings={settings}
+                  onSettingsChange={(patch) => updateCloudSettings(index, patch)}
                 />
               );
             })}
