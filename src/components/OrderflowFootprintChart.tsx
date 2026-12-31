@@ -9208,6 +9208,8 @@ export function OrderflowFootprintChart({
         }
       }
 
+      if (sumSlice.length > 1) {
+        // CVD divergence markers remain in this multi-bar block.
         // Automatic 5-bar Pivot Bullish/Bearish CVD Divergence Detection
         if (cvdCfg.showDivergence) {
           let prevLowIdx = -1;
