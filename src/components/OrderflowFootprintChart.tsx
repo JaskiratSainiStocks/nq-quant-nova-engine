@@ -11575,7 +11575,7 @@ export function OrderflowFootprintChart({
                         </select>
                       </label>
                     </div>
-                    <div className="grid grid-cols-2 gap-2 p-2 rounded border border-line bg-surface-1">
+                    <div className="grid grid-cols-3 gap-2 p-2 rounded border border-line bg-surface-1">
                       <label className="space-y-1">
                         <span className="block text-[10px] text-slate-400">Color</span>
                         <input
@@ -12074,7 +12074,7 @@ export function OrderflowFootprintChart({
                         <span>Enabled</span>
                       </label>
                     </div>
-                    <div className="grid grid-cols-3 gap-2 p-2 rounded border border-line bg-surface-1">
+                    <div className="grid grid-cols-2 gap-2 p-2 rounded border border-line bg-surface-1">
                       <label className="space-y-1">
                         <span className="block text-[10px] text-slate-400">Up CVD Candle</span>
                         <input
@@ -12097,7 +12097,7 @@ export function OrderflowFootprintChart({
                     </div>
                     <div className="grid grid-cols-2 gap-2">
                       <label className="space-y-1">
-                        <span className="block text-[10px] text-slate-400">Line Width ({cvdCfg.lineWidth.toFixed(2)})</span>
+                        <span className="block text-[10px] text-slate-400">Candle Width ({cvdCfg.lineWidth.toFixed(2)})</span>
                         <input
                           type="range"
                           min={1}
@@ -12117,7 +12117,7 @@ export function OrderflowFootprintChart({
                           step={4}
                           value={cvdCfg.paneHeight}
                           onChange={(e) => setCvdCfg((p) => ({ ...p, paneHeight: Number(e.target.value) }))}
-                          className="w-full accent-teal-500"
+                          className="w-full accent-violet-500"
                         />
                       </label>
                     </div>
