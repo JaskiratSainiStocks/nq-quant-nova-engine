@@ -658,8 +658,8 @@ export function OrderflowFootprintChart({
     return {
       lineColor: raw?.lineColor ?? '#C4B5FD',
       lineWidth: typeof raw?.lineWidth === 'number' ? Math.max(1, Math.min(4, raw.lineWidth)) : 1.6,
-      posBarColor: raw?.posBarColor ?? '#A78BFA',
-      negBarColor: raw?.negBarColor ?? '#A78BFA',
+      posBarColor: raw?.posBarColor === '#A78BFA' ? '#EDE9FE' : raw?.posBarColor ?? '#EDE9FE',
+      negBarColor: raw?.negBarColor === '#A78BFA' ? '#8B5CF6' : raw?.negBarColor ?? '#8B5CF6',
       showHistogram: raw?.showHistogram ?? true,
       showDivergence: raw?.showDivergence ?? true,
       showZeroLine: raw?.showZeroLine ?? true,
@@ -9125,17 +9125,28 @@ export function OrderflowFootprintChart({
       ctx.stroke();
 
       let maxBarAbsD = 1e-6;
-      let minCvdV = Number.POSITIVE_INFINITY;
-      let maxCvdV = Number.NEGATIVE_INFINITY;
-      for (const s of sumSlice) {
+      const cvdCandles = sumSlice.map((s, i) => {
         maxBarAbsD = Math.max(maxBarAbsD, Math.abs(s.delta));
-        minCvdV = Math.min(minCvdV, s.cumDelta);
-        maxCvdV = Math.max(maxCvdV, s.cumDelta);
-      }
-      if (!Number.isFinite(minCvdV) || !Number.isFinite(maxCvdV)) {
-        minCvdV = -1;
-        maxCvdV = 1;
-      }
+        const open = i === 0 ? s.cumDelta - s.delta : sumSlice[i - 1].cumDelta;
+        const close = s.cumDelta;
+        let running = open;
+        let high = Math.max(open, close);
+        let low = Math.min(open, close);
+        // Footprint levels are aggregated by price, so this is the range implied by
+        // their bid/ask deltas, with the close always included.
+        for (const level of vis[i]?.levels ?? []) {
+          running += level.askVol - level.bidVol;
+          high = Math.max(high, running);
+          low = Math.min(low, running);
+        }
+        return { open, high: Math.max(high, close), low: Math.min(low, close), close };
+      });
+      const minCvdV = cvdCandles.length
+        ? Math.min(...cvdCandles.map((c) => c.low))
+        : -1;
+      const maxCvdV = cvdCandles.length
+        ? Math.max(...cvdCandles.map((c) => c.high))
+        : 1;
       const cvdSpan = Math.max(maxCvdV - minCvdV, 1e-4);
       const cvdToY = (v: number) => cvdY0 + cPadT + ((maxCvdV - v) / cvdSpan) * cInnerH;
       const zeroCvdY = Math.min(cvdY0 + cvdPaneH - cPadB, Math.max(cvdY0 + cPadT, cvdToY(0)));
@@ -9173,20 +9184,29 @@ export function OrderflowFootprintChart({
         }
       }
 
-      // Cumulative CVD polyline
-      if (sumSlice.length > 1) {
-        ctx.save();
-        ctx.strokeStyle = cvdCfg.lineColor;
-        ctx.lineWidth = cvdCfg.lineWidth;
-        ctx.beginPath();
-        for (let i = 0; i < sumSlice.length; i++) {
-          const px = candleLeft + (i + visibleWindow.firstBarSlot + 0.5) * colW;
-          const py = cvdToY(sumSlice[i].cumDelta);
-          if (i === 0) ctx.moveTo(px, py);
-          else ctx.lineTo(px, py);
+      // CVD mini candlesticks: open/close follow cumulative delta; wicks use footprint-level delta bounds.
+      if (cvdCandles.length > 0) {
+        const bodyW = Math.max(2, Math.min(colW * 0.68, cvdCfg.lineWidth * 3));
+        for (let i = 0; i < cvdCandles.length; i++) {
+          const candle = cvdCandles[i];
+          const x = candleLeft + (i + visibleWindow.firstBarSlot + 0.5) * colW;
+          const yOpen = cvdToY(candle.open);
+          const yClose = cvdToY(candle.close);
+          const yHigh = cvdToY(candle.high);
+          const yLow = cvdToY(candle.low);
+          const color = candle.close >= candle.open ? cvdCfg.posBarColor : cvdCfg.negBarColor;
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(x, yHigh);
+          ctx.lineTo(x, yLow);
+          ctx.stroke();
+          ctx.fillStyle = color;
+          const bodyTop = Math.min(yOpen, yClose);
+          const bodyHeight = Math.max(1.5, Math.abs(yClose - yOpen));
+          ctx.fillRect(x - bodyW * 0.5, bodyTop, bodyW, bodyHeight);
         }
-        ctx.stroke();
-        ctx.restore();
+      }
 
         // Automatic 5-bar Pivot Bullish/Bearish CVD Divergence Detection
         if (cvdCfg.showDivergence) {
@@ -12043,7 +12063,7 @@ export function OrderflowFootprintChart({
                 {indicatorsTab === 'cvd' && (
                   <div className="space-y-3 font-mono text-[11px]">
                     <div className="flex items-center justify-between">
-                      <span className="font-semibold text-teal-300">CVD &amp; Delta Histogram</span>
+                      <span className="font-semibold text-violet-200">CVD Candles &amp; Delta Histogram</span>
                       <label className="flex items-center gap-1.5 cursor-pointer text-slate-200">
                         <input
                           type="checkbox"
@@ -12056,7 +12076,7 @@ export function OrderflowFootprintChart({
                     </div>
                     <div className="grid grid-cols-3 gap-2 p-2 rounded border border-line bg-surface-1">
                       <label className="space-y-1">
-                        <span className="block text-[10px] text-slate-400">CVD Line</span>
+                        <span className="block text-[10px] text-slate-400">Up CVD Candle</span>
                         <input
                           type="color"
                           value={cvdCfg.lineColor}
@@ -12065,7 +12085,7 @@ export function OrderflowFootprintChart({
                         />
                       </label>
                       <label className="space-y-1">
-                        <span className="block text-[10px] text-slate-400">+ Bar Δ</span>
+                        <span className="block text-[10px] text-slate-400">Down CVD Candle</span>
                         <input
                           type="color"
                           value={cvdCfg.posBarColor}
@@ -12073,15 +12093,7 @@ export function OrderflowFootprintChart({
                           className="w-full h-6 bg-transparent border-0 cursor-pointer"
                         />
                       </label>
-                      <label className="space-y-1">
-                        <span className="block text-[10px] text-slate-400">- Bar Δ</span>
-                        <input
-                          type="color"
-                          value={cvdCfg.negBarColor}
-                          onChange={(e) => setCvdCfg((p) => ({ ...p, negBarColor: e.target.value }))}
-                          className="w-full h-6 bg-transparent border-0 cursor-pointer"
-                        />
-                      </label>
+                      
                     </div>
                     <div className="grid grid-cols-2 gap-2">
                       <label className="space-y-1">
