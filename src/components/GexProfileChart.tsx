@@ -184,22 +184,22 @@ function ExposureButterflyPanel({
           {settingsOpen ? 'Done' : 'Customize'}
         </button>
         <div className="flex items-center gap-2 text-[9px] text-slate-300 whitespace-nowrap">
-          {hasSplitLegs && (
-            <>
-              <span className="inline-flex items-center gap-1">
-                <span className="w-1.5 h-1.5 rounded-full inline-block" style={{ backgroundColor: PUT_COLOR }} />
+          {settings.showPuts && hasSplitLegs && (
+            <span className="inline-flex items-center gap-1">
+                <span className="w-1.5 h-1.5 rounded-full inline-block" style={{ backgroundColor: settings.putColor }} />
                 {putLabel}
-              </span>
-              <span className="inline-flex items-center gap-1">
-                <span className="w-1.5 h-1.5 rounded-full inline-block" style={{ backgroundColor: CALL_COLOR }} />
-                {callLabel}
-              </span>
-            </>
+            </span>
           )}
-          <span className="inline-flex items-center gap-1">
-            <span className="w-1.5 h-1.5 rounded-full inline-block" style={{ backgroundColor: NET_COLOR }} />
+          {settings.showCalls && hasSplitLegs && (
+            <span className="inline-flex items-center gap-1">
+                <span className="w-1.5 h-1.5 rounded-full inline-block" style={{ backgroundColor: settings.callColor }} />
+                {callLabel}
+            </span>
+          )}
+          {settings.showNet && <span className="inline-flex items-center gap-1">
+            <span className="w-1.5 h-1.5 rounded-full inline-block" style={{ backgroundColor: settings.netColor }} />
             {netLabel}
-          </span>
+          </span>}
         </div>
       </div>
 
@@ -312,7 +312,7 @@ function ExposureButterflyPanel({
                   />
                 )}
 
-                {/* Call wing (RIGHT of 0, warm gold — thin & long) */}
+                {/* Call wing (RIGHT of zero — thin and long) */}
                 {callW > 0 && (
                   <div
                     className="absolute h-[5.5px] rounded-r-[1px]"
@@ -325,7 +325,7 @@ function ExposureButterflyPanel({
                   />
                 )}
 
-                {/* Net overlay bar (crisp crimson bar matching exact reference height) */}
+                {/* Net overlay bar, centered on zero */}
                 {netW > 0 && (
                   <div
                     className={`absolute h-[5.5px] ${netNeg ? 'rounded-l-[1px]' : 'rounded-r-[1px]'}`}
@@ -364,22 +364,22 @@ function ExposureButterflyPanel({
             {hovered.item.isPw && <div className="text-[9.5px] text-rose-400 font-semibold">Put Wall</div>}
             {hovered.item.isFlip && <div className="text-[9.5px] text-amber-400 font-semibold">Gamma Flip</div>}
             {hovered.item.isSpot && <div className="text-[9.5px] text-sky-400 font-semibold">Nearest to Spot</div>}
-            {hovered.item.putVal !== null && (
+            {settings.showPuts && hovered.item.putVal !== null && (
               <div className="flex justify-between gap-3">
-                <span style={{ color: '#C4B5FD' }}>{putLabel}</span>
+                <span style={{ color: settings.putColor }}>{putLabel}</span>
                 <span className="text-slate-100">{cloudId === 'iv_walls' ? `${Math.abs(hovered.item.putVal).toFixed(1)}%` : formatSignedCompact(hovered.item.putVal)}</span>
               </div>
             )}
-            {hovered.item.callVal !== null && (
+            {settings.showCalls && hovered.item.callVal !== null && (
               <div className="flex justify-between gap-3">
-                <span style={{ color: '#EDE9FE' }}>{callLabel}</span>
+                <span style={{ color: settings.callColor }}>{callLabel}</span>
                 <span className="text-slate-100">{cloudId === 'iv_walls' ? `${hovered.item.callVal.toFixed(1)}%` : formatSignedCompact(hovered.item.callVal)}</span>
               </div>
             )}
-            <div className="flex justify-between gap-3">
-              <span style={{ color: '#A78BFA' }}>{netLabel}</span>
+            {settings.showNet && <div className="flex justify-between gap-3">
+              <span style={{ color: settings.netColor }}>{netLabel}</span>
               <span className="text-slate-100 font-semibold">{cloudId === 'iv_walls' ? `${hovered.item.netVal > 0 ? '+' : ''}${hovered.item.netVal.toFixed(1)} pp` : formatSignedCompact(hovered.item.netVal)}</span>
-            </div>
+            </div>}
             <div className="flex justify-between gap-3 pt-1 mt-1 border-t border-slate-800 text-slate-400">
               <span>OI C:{hovered.item.callOi.toLocaleString()} P:{hovered.item.putOi.toLocaleString()}</span>
               {cloudId !== 'iv_walls' && (
@@ -735,7 +735,6 @@ export function GexProfileChart({
   onCloudPrefsChange,
   maxClouds = 3,
 }: GexProfileChartProps) {
-  const [maxRows, setMaxRows] = useState<30 | 45 | 60>(45);
   const [dteHorizon, setDteHorizon] = useState<ProfileHorizon>('all');
   const [localPair, setLocalPair] = useState<ButterflyCloudPair | null>(() => readSavedButterflyPair(cloudPrefs));
   const activePair = useMemo<ButterflyCloudPair | null>(
@@ -849,48 +848,7 @@ export function GexProfileChart({
 
         <div className="flex flex-wrap items-center gap-1.5 text-[10.5px]">
           {hasSurface && (
-            <div className="flex items-center gap-0.5 p-0.5 bg-slate-200/70 dark:bg-slate-800 rounded-md">
-              {(
-                [
-                  { id: 'all', label: 'All' },
-                  { id: '2', label: '≤2D' },
-                  { id: '7', label: '≤7D' },
-                  { id: '30', label: '≤30D' },
-                  { id: '90', label: '≤90D' },
-                ] as const
-              ).map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => setDteHorizon(opt.id)}
-                  className={`px-1.5 py-0.5 rounded font-mono transition-colors ${
-                    dteHorizon === opt.id
-                      ? 'control-lit font-semibold'
-                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-          )}
-
-          <div className="flex items-center gap-0.5 p-0.5 bg-slate-200/70 dark:bg-slate-800 rounded-md">
-            {([30, 45, 60] as const).map((n) => (
-              <button
-                key={n}
-                type="button"
-                onClick={() => setMaxRows(n)}
-                className={`px-1.5 py-0.5 rounded font-mono transition-colors ${
-                  maxRows === n
-                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 font-semibold'
-                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                }`}
-              >
-                {n}
-              </button>
-            ))}
-          </div>
+  >
         </div>
       </div>
 
