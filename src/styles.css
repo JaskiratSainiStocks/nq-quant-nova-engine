@@ -424,8 +424,8 @@ section.dc-panel::before {
 
 /* The one lit control in a group: white, so colour stays free for market direction. */
 @utility control-lit {
-  background: linear-gradient(180deg, oklch(1 0 0), oklch(0.87 0.025 268));
-  color: var(--primary-foreground);
+  background: linear-gradient(180deg, #FFFFFF, #EDE9FE);
+  color: #09070F;
   box-shadow: 0 0 22px -4px oklch(0.8 0.1 272 / 65%);
 }
 
