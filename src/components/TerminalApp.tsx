@@ -1263,7 +1263,7 @@ function DeepGexTerminalApp() {
                         0;
                       if (knownPx > 0) setAlertTargetInput(knownPx.toFixed(2));
                     }}
-                    className="px-1.5 py-1 rounded border border-[var(--dc-border)] bg-white dark:bg-surface-2 text-[11px] font-mono text-slate-200 max-w-[82px]"
+                    className="px-1.5 py-1 rounded border border-[var(--dc-border)] bg-white dark:bg-surface-2 text-[11px] font-mono text-slate-950 dark:text-slate-200 max-w-[82px]"
                   >
                     {MARKET_CATALOG.map((m) => (
                       <option key={m.id} value={m.id}>
@@ -1274,7 +1274,7 @@ function DeepGexTerminalApp() {
                   <select
                     value={alertDirectionInput}
                     onChange={(e) => setAlertDirectionInput(e.target.value as 'ABOVE' | 'BELOW')}
-                    className="px-1.5 py-1 rounded border border-[var(--dc-border)] bg-white dark:bg-surface-2 text-[11px] font-mono text-slate-200"
+                    className="px-1.5 py-1 rounded border border-[var(--dc-border)] bg-white dark:bg-surface-2 text-[11px] font-mono text-slate-950 dark:text-slate-200"
                   >
                     <option value="ABOVE">Above</option>
                     <option value="BELOW">Below</option>
@@ -1297,7 +1297,7 @@ function DeepGexTerminalApp() {
                           ).toFixed(2)
                         : 'Target Price'
                     }
-                    className="flex-1 min-w-0 px-2 py-1 rounded border border-[var(--dc-border)] bg-white dark:bg-surface-2 text-[11px] font-mono text-slate-200"
+                    className="flex-1 min-w-0 px-2 py-1 rounded border border-[var(--dc-border)] bg-white dark:bg-surface-2 text-[11px] font-mono text-slate-950 dark:text-slate-200"
                   />
                   <button
                     type="button"
@@ -2163,7 +2163,7 @@ function DeepGexTerminalApp() {
                       <select
                         value={cmeAdapter}
                         onChange={(e) => setCmeAdapter(e.target.value as CmeFeedAdapterId)}
-                        className="w-full px-2.5 py-1.5 rounded border border-[var(--dc-border)] bg-white dark:bg-surface-2 font-mono text-slate-200"
+                        className="w-full px-2.5 py-1.5 rounded border border-[var(--dc-border)] bg-white dark:bg-surface-2 font-mono text-slate-950 dark:text-slate-200"
                       >
                         <option value="auto">Auto (Best Available)</option>
                         <option value="ninjatrader">NinjaTrader Bridge</option>
@@ -2178,7 +2178,7 @@ function DeepGexTerminalApp() {
                         value={cmeNtHost}
                         onChange={(e) => setCmeNtHost(e.target.value)}
                         placeholder="127.0.0.1"
-                        className="w-full px-2.5 py-1.5 rounded border border-[var(--dc-border)] bg-white dark:bg-surface-2 font-mono text-slate-200"
+                        className="w-full px-2.5 py-1.5 rounded border border-[var(--dc-border)] bg-white dark:bg-surface-2 font-mono text-slate-950 dark:text-slate-200"
                       />
                     </label>
 
@@ -2189,7 +2189,7 @@ function DeepGexTerminalApp() {
                         value={cmeNtPort}
                         onChange={(e) => setCmeNtPort(e.target.value)}
                         placeholder="36900"
-                        className="w-full px-2.5 py-1.5 rounded border border-[var(--dc-border)] bg-white dark:bg-surface-2 font-mono text-slate-200"
+                        className="w-full px-2.5 py-1.5 rounded border border-[var(--dc-border)] bg-white dark:bg-surface-2 font-mono text-slate-950 dark:text-slate-200"
                       />
                     </label>
                   </div>
