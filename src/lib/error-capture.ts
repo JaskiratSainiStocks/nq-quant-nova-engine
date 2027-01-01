@@ -45,6 +45,12 @@ function safeStringify(value: unknown): string {
   }
 }
 
+function isExpectedAbortError(value: unknown): boolean {
+  if (!(value instanceof Error)) return false;
+  const code = String((value as Error & { code?: string }).code ?? "");
+  return value.name === "AbortError" || /^aborted$/i.test(value.message) || code === "ECONNRESET" || code === "ERR_STREAM_PREMATURE_CLOSE";
+}
+
 function isErrorLike(value: unknown): value is Error {
   return value instanceof Error;
 }
@@ -54,6 +60,7 @@ function isErrorLike(value: unknown): value is Error {
 // recorded for consumeLastCapturedError and expanded before serialization.
 const originalConsoleError = console.error.bind(console);
 console.error = (...args: unknown[]) => {
+  if (args.some((arg) => isExpectedAbortError(arg))) return;
   const expanded = args.map((arg) => {
     if (!isErrorLike(arg)) return arg;
     record(arg);
