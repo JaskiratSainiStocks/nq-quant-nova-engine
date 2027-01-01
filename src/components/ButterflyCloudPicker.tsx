@@ -453,7 +453,7 @@ export function ButterflyCloudListManagerInline({
         <span className="text-[10px] font-mono text-slate-500">Visible clouds · {value.length} / {max}</span>
         <button
           type="button"
-          onClick={addCloud}
+          onClick={() => addCloud('15m_gex')}
           disabled={value.length >= max}
           className="inline-flex items-center gap-1 rounded border border-violet-500/60 bg-violet-500/10 px-2.5 py-1 text-[10px] font-semibold text-violet-200 hover:bg-violet-500/20 disabled:cursor-not-allowed disabled:opacity-40"
         >
