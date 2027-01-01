@@ -47,13 +47,20 @@ function isH3SwallowedErrorBody(body: string): boolean {
 // Hosting compresses every response at the edge. Never compress a body (gzip, brotli,
 // CompressionStream) or set content-encoding here or in a server route: the body gets encoded
 // twice and renders garbled.
+function isExpectedAbort(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  return error.name === "AbortError" || /^aborted$/i.test(error.message) || ["ECONNRESET", "ERR_STREAM_PREMATURE_CLOSE"].includes(String((error as Error & { code?: string }).code ?? ""));
+}
+
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
     try {
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);
+      if (request.signal.aborted) return new Response(null, { status: 204 });
       return await normalizeCatastrophicSsrResponse(response);
     } catch (error) {
+      if (request.signal.aborted || isExpectedAbort(error)) return new Response(null, { status: 204 });
       console.error(error);
       return new Response(renderErrorPage(), {
         status: 500,
