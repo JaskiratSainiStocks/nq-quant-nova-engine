@@ -133,7 +133,12 @@ class EngineApp {
 
     let body: unknown = {};
     if (request.method === 'POST') {
-      const text = await request.text();
+      let text: string;
+      try { text = await request.text(); }
+      catch (error) {
+        if (request.signal.aborted || isExpectedAbort(error)) return new Response(null, { status: 204 });
+        throw error;
+      }
       if (text.length > MAX_BODY_BYTES) return Response.json({ error: 'Request is too large.' }, { status: 413 });
       try {
         body = text ? JSON.parse(text) : {};
@@ -171,6 +176,11 @@ class EngineApp {
       });
     return res.ready;
   }
+}
+
+function isExpectedAbort(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  return error.name === 'AbortError' || /^aborted$/i.test(error.message) || ['ECONNRESET', 'ERR_STREAM_PREMATURE_CLOSE'].includes(String((error as Error & { code?: string }).code ?? ''));
 }
 
 function express(): EngineApp {
