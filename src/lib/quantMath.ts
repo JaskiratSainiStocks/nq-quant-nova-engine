@@ -380,6 +380,8 @@ export interface GexTimelinePoint {
   vxn: number;
   vvix: number;
   rv20: number;
+  iv_pct: number | null;
+  iv_source: string | null;
   em_pct: number;
   em_points: number;
   upper_1sd: number;
