@@ -2932,12 +2932,8 @@ export class HyperliquidInstrumentFeed {
           const seedPx = bucketTicks[0]?.px ?? (liveRefPx > 0 ? liveRefPx : this.nqSpot);
           if (!seedPx || seedPx <= 0) continue;
           const prevBar = barMap.get(bStart - tfMs);
-          const openPx =
-            prevBar &&
-            prevBar.c > 0 &&
-            Math.abs(seedPx - prevBar.c) / Math.max(prevBar.c, 1) <= 0.004
-              ? prevBar.c
-              : seedPx;
+          // A new candle opens at its first trade, not at the prior candle's close.
+          const openPx = seedPx;
           let hi = Math.max(openPx, seedPx);
           let lo = Math.min(openPx, seedPx);
           let cl = seedPx;
