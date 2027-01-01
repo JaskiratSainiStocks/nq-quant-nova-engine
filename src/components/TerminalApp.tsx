@@ -1349,7 +1349,7 @@ function DeepGexTerminalApp() {
                   {(
                     [
                       { id: 'superchart', label: 'Live Chart' },
-                      { id: 'gex_greeks', label: 'GEX · 3D Map' },
+                      { id: 'gex_greeks', label: 'Greeks' },
                       { id: 'multiscreen', label: 'Multi-Screen' },
                     ] as const
                   ).map((sub) => (
