@@ -162,6 +162,10 @@ class EngineApp {
     void Promise.resolve()
       .then(() => handler(req, res))
       .catch((error: unknown) => {
+        if (request.signal.aborted) {
+          res.close();
+          return;
+        }
         console.error(`[engine] ${request.method} ${url.pathname} failed:`, error);
         res.status(500).json({ error: 'The market data request failed.' });
       });
