@@ -158,14 +158,14 @@ function ExposureButterflyPanel({
   );
 
   const maxAbs = useMemo(() => {
-    let m = 1;
+    let m = cloudId === 'iv_walls' ? 0.1 : 1;
     for (const it of items) {
       if (it.putVal !== null) m = Math.max(m, Math.abs(it.putVal));
       if (it.callVal !== null) m = Math.max(m, Math.abs(it.callVal));
       m = Math.max(m, Math.abs(it.netVal));
     }
-    return m * 1.02;
-  }, [items]);
+    return cloudId === 'iv_walls' ? Math.max(m * 1.02, 0.5) : m * 1.02;
+  }, [items, cloudId]);
 
   const toPct = (v: number) => Math.max(0, Math.min(48, (Math.abs(v) / maxAbs) * 48));
   const rowHeight = cloudId === 'iv_walls' ? Math.max(settings.rowHeight, 18) : settings.rowHeight;
@@ -399,13 +399,13 @@ function ExposureButterflyPanel({
             {settings.showPuts && hovered.item.putVal !== null && (
               <div className="flex justify-between gap-3">
                 <span style={{ color: settings.putColor }}>{putLabel}</span>
-                <span className="text-slate-100">{cloudId === 'iv_walls' ? `${hovered.item.putIvPct?.toFixed(1) ?? '—'}%` : formatSignedCompact(hovered.item.putVal)}</span>
+                <span className="text-slate-100">{cloudId === 'iv_walls' ? `${hovered.item.putIvPct?.toFixed(1) ?? '—'}% (${hovered.item.putVal !== null && hovered.item.putVal >= 0 ? '+' : ''}${hovered.item.putVal?.toFixed(2) ?? '—'} pp vs ATM)` : formatSignedCompact(hovered.item.putVal)}</span>
               </div>
             )}
             {settings.showCalls && hovered.item.callVal !== null && (
               <div className="flex justify-between gap-3">
                 <span style={{ color: settings.callColor }}>{callLabel}</span>
-                <span className="text-slate-100">{cloudId === 'iv_walls' ? `${hovered.item.callIvPct?.toFixed(1) ?? '—'}%` : formatSignedCompact(hovered.item.callVal)}</span>
+                <span className="text-slate-100">{cloudId === 'iv_walls' ? `${hovered.item.callIvPct?.toFixed(1) ?? '—'}% (${hovered.item.callVal !== null && hovered.item.callVal >= 0 ? '+' : ''}${hovered.item.callVal?.toFixed(2) ?? '—'} pp vs ATM)` : formatSignedCompact(hovered.item.callVal)}</span>
               </div>
             )}
             {settings.showNet && <div className="flex justify-between gap-3">
