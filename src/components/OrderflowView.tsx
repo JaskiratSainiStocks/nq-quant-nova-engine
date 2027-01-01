@@ -327,39 +327,15 @@ export function OrderflowView({
             const baseExisting = pruneClosedTail
               ? candlesRef.current.filter((c) => c.t <= serverTailT)
               : candlesRef.current;
-            const prevTail = baseExisting[baseExisting.length - 1];
             const nextMerged = mergeCandleSeries(baseExisting, incoming, 6000, timeframe, isDeepLoad);
-            // Re-apply latest live SSE spot ONLY while the market is open and spot is tightly aligned
-            const curLiveSpot = liveSpotRef.current;
+            // Keep OHLC from one server feed. Mixing a separate spot stream or cached
+            // extrema into the tail can create false live wicks.
             if (isOpenNow && nextMerged.length > 0) {
               const tail = nextMerged[nextMerged.length - 1];
-              const tfPadMs =
-                timeframe === '1s' ? 2000 : timeframe === '5s' ? 3500 : timeframe === '15s' ? 5000 : 8000;
-              const isTailActive = Date.now() <= tail.T + tfPadMs;
-              const prevSameBar = prevTail && prevTail.t === tail.t ? prevTail : null;
-              const prevAligned =
-                Boolean(prevSameBar) &&
-                Math.abs(prevSameBar!.c - tail.c) / Math.max(tail.c, 1) < 0.0012;
-              const trustServerTail = tail.isExactFootprint && tail.v > 0;
-              let nextHi = isTailActive && prevAligned && !trustServerTail ? Math.max(tail.h, prevSameBar!.h) : tail.h;
-              let nextLo = isTailActive && prevAligned && !trustServerTail ? Math.min(tail.l, prevSameBar!.l) : tail.l;
-              let nextClose = tail.c;
-              if (
-                curLiveSpot > 0 &&
-                isTailActive &&
-                Math.abs(curLiveSpot - tail.c) / Math.max(tail.c, 1) < 0.0025
-              ) {
-                nextHi = Math.max(nextHi, curLiveSpot);
-                nextLo = Math.min(nextLo, curLiveSpot);
-                nextClose = curLiveSpot;
-              }
               nextMerged[nextMerged.length - 1] = {
                 ...tail,
-                h: nextHi,
-                l: nextLo,
-                c: nextClose,
-                v: isTailActive && prevAligned && !trustServerTail ? Math.max(tail.v, prevSameBar!.v) : tail.v,
-                n: isTailActive && prevAligned && !trustServerTail ? Math.max(tail.n || 0, prevSameBar!.n || 0) : tail.n,
+                h: Math.max(tail.h, tail.o, tail.c),
+                l: Math.min(tail.l, tail.o, tail.c),
               };
             }
             setCandles(nextMerged);
@@ -561,13 +537,19 @@ export function OrderflowView({
     }
 
     const isLongCalTf = tf === '1d' || tf === '1w' || tf === '1M';
-    // If 1+ candles were skipped (e.g. tab sleep or brief disconnect), trigger immediate catch-up fetch instead of silently freezing!
-    if (!isLongCalTf && bucketStart - last.t > stepMs * 1.5 && now - lastGapRepairMsRef.current >= 2_500) {
-      lastGapRepairMsRef.current = now;
-      const missedBars = Math.min(240, Math.max(48, Math.ceil((bucketStart - last.t) / stepMs) + 16));
-      void fetchCandles(false, missedBars);
+    // Long-range bars and stale tails are rebuilt by the server's OHLC source.
+    // Do not patch an old candle with the current spot after a missed interval.
+    if (isLongCalTf) return;
+    const missedInterval = bucketStart - last.t > stepMs * 1.5;
+    if (missedInterval) {
+      if (now - lastGapRepairMsRef.current >= 2_500) {
+        lastGapRepairMsRef.current = now;
+        const missedBars = Math.min(240, Math.max(48, Math.ceil((bucketStart - last.t) / stepMs) + 16));
+        void fetchCandles(false, missedBars);
+      }
+      return;
     }
-    const needsBucketRollover = !isLongCalTf && bucketStart > last.t && bucketStart - last.t <= stepMs * 1.5;
+    const needsBucketRollover = bucketStart > last.t;
     const needsPricePatch =
       Math.abs(last.c - curSpot) > 1e-8 ||
       curSpot > last.h ||
@@ -711,29 +693,9 @@ export function OrderflowView({
     return () => window.clearInterval(rolloverTimer);
   }, [autoRefresh, marketOpen, orderflowAvailable, endTs, reconcileLiveTradesAndBucket]);
 
-  // Lock live SSE spot cleanly onto the trailing active candle strictly while the market is open and aligned
-  const displayCandles = useMemo(() => {
-    if (!autoRefresh || !marketOpen || endTs !== null || candles.length === 0 || !Number.isFinite(spotPrice) || spotPrice <= 0) {
-      return candles;
-    }
-    const tail = candles[candles.length - 1];
-    if (Math.abs(spotPrice - tail.c) / Math.max(tail.c, 1) > 0.0025) return candles;
-    const tfPadMs = timeframe === '1s' ? 2500 : timeframe === '5s' ? 5000 : timeframe === '15s' ? 10000 : 120000;
-    if (Date.now() > tail.T + tfPadMs) return candles;
-    const nextHi = Math.max(tail.h, spotPrice);
-    const nextLo = Math.min(tail.l, spotPrice);
-    if (Math.abs(tail.c - spotPrice) <= 1e-8 && nextHi === tail.h && nextLo === tail.l) {
-      return candles;
-    }
-    const copy = candles.slice();
-    copy[copy.length - 1] = {
-      ...tail,
-      h: nextHi,
-      l: nextLo,
-      c: spotPrice,
-    };
-    return copy;
-  }, [candles, spotPrice, autoRefresh, marketOpen, endTs, timeframe]);
+  // The server supplies OHLC and live tick updates from one feed. Do not overlay
+  // a second spot stream, which can create false wicks on the displayed candle.
+  const displayCandles = candles;
 
   // Auto-backfill older verified history smoothly as the user grabs & drags left on the chart
   const handleNeedOlderHistory = useCallback(
