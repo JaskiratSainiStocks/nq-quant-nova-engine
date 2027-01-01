@@ -311,11 +311,11 @@ export function GreeksWorkspace({
           <div className="lg:col-span-7 flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-1.5">
               {[
-                { label: '3D GEX Heatmap', active: show3dHeatmap, toggle: () => setShow3dHeatmap((v) => !v) },
-                { label: 'GEX · DEX Clouds', active: showGreekProfile, toggle: () => setShowGreekProfile((v) => !v) },
+                { label: '3D Maps', active: show3dHeatmap, toggle: () => setShow3dHeatmap((v) => !v) },
+                { label: 'Exposure Profiles', active: showGreekProfile, toggle: () => setShowGreekProfile((v) => !v) },
                 { label: 'Cross-Proxy Basis', active: showBasisTracker, toggle: () => setShowBasisTracker((v) => !v) },
-                { label: 'Historical GEX', active: showHistGex, toggle: () => setShowHistGex((v) => !v) },
-                { label: 'VIX Corr', active: showVixCorr, toggle: () => setShowVixCorr((v) => !v) },
+                { label: 'History & Volatility', active: showHistGex, toggle: () => setShowHistGex((v) => !v) },
+                { label: 'Volatility Correlation', active: showVixCorr, toggle: () => setShowVixCorr((v) => !v) },
                 { label: 'Options Chain', active: showChain, toggle: () => setShowChain((v) => !v) },
               ].map((m) => (
                 <button
