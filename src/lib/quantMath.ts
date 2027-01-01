@@ -71,6 +71,10 @@ export interface GexStrikeRow {
   put_gex?: number;
   call_dex?: number;
   put_dex?: number;
+  call_vanna?: number;
+  put_vanna?: number;
+  call_charm?: number;
+  put_charm?: number;
   vanna?: number;
   charm?: number;
   speed?: number;
@@ -175,6 +179,10 @@ export interface GexSurfacePoint {
   put_oi: number;
   net_gex: number;
   net_dex?: number;
+  net_vanna?: number;
+  net_charm?: number;
+  net_vega?: number;
+  net_theta?: number;
   iv: number;
 }
 
