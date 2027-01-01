@@ -9226,28 +9226,20 @@ export function OrderflowFootprintChart({
         }
       }
 
-      // CVD mini candlesticks: open/close follow cumulative delta; wicks use footprint-level delta bounds.
-      if (cvdCandles.length > 0) {
-        const bodyW = Math.max(2, Math.min(colW * 0.68, cvdCfg.lineWidth * 3));
-        for (let i = 0; i < cvdCandles.length; i++) {
-          const candle = cvdCandles[i];
+      // CVD line follows cumulative delta; footprint-derived highs/lows still set its vertical scale.
+      if (sumSlice.length > 0) {
+        ctx.strokeStyle = cvdCfg.lineColor;
+        ctx.lineWidth = Math.max(1, cvdCfg.lineWidth);
+        ctx.lineJoin = 'round';
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        sumSlice.forEach((bar, i) => {
           const x = candleLeft + (i + visibleWindow.firstBarSlot + 0.5) * colW;
-          const yOpen = cvdToY(candle.open);
-          const yClose = cvdToY(candle.close);
-          const yHigh = cvdToY(candle.high);
-          const yLow = cvdToY(candle.low);
-          const color = candle.close >= candle.open ? cvdCfg.posBarColor : cvdCfg.negBarColor;
-          ctx.strokeStyle = color;
-          ctx.lineWidth = 1;
-          ctx.beginPath();
-          ctx.moveTo(x, yHigh);
-          ctx.lineTo(x, yLow);
-          ctx.stroke();
-          ctx.fillStyle = color;
-          const bodyTop = Math.min(yOpen, yClose);
-          const bodyHeight = Math.max(1.5, Math.abs(yClose - yOpen));
-          ctx.fillRect(x - bodyW * 0.5, bodyTop, bodyW, bodyHeight);
-        }
+          const y = cvdToY(bar.cumDelta);
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
       }
 
       if (sumSlice.length > 1) {
