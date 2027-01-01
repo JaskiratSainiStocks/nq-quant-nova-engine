@@ -32,9 +32,9 @@ function spreadLabels(positions: number[]): number[] {
 /** Where price sits between the dealer walls right now. */
 export function GammaCorridor({ symbol, spot, putWall, gammaFlip, callWall, lowerMove, upperMove }: GammaCorridorProps) {
   const levels = [
-    { id: "put", label: "Put wall", value: putWall, text: "text-fall-400", bar: "bg-fall-400" },
-    { id: "flip", label: "Gamma flip", value: gammaFlip, text: "text-solar-400", bar: "bg-solar-400" },
-    { id: "call", label: "Call wall", value: callWall, text: "text-rise-400", bar: "bg-rise-400" },
+    { id: "put", label: "Put wall", value: putWall, text: "text-red-400", bar: "bg-red-500" },
+    { id: "flip", label: "Gamma flip", value: gammaFlip, text: "text-white", bar: "bg-white" },
+    { id: "call", label: "Call wall", value: callWall, text: "text-green-400", bar: "bg-green-500" },
   ]
     .filter((level): level is typeof level & { value: number } => isPrice(level.value))
     .sort((a, b) => a.value - b.value);
@@ -66,21 +66,21 @@ export function GammaCorridor({ symbol, spot, putWall, gammaFlip, callWall, lowe
         {isPrice(gammaFlip) && (
           <p className="text-xs text-slate-400">
             {formatPrice(Math.abs(spot - gammaFlip))} pts {aboveFlip ? "above" : "below"} flip,{" "}
-            <span className={aboveFlip ? "text-rise-400" : "text-fall-400"}>
+            <span className={aboveFlip ? "text-green-400" : "text-red-400"}>
               {aboveFlip ? "dealers dampen moves" : "dealers amplify moves"}
             </span>
           </p>
         )}
       </div>
 
-      <div className="relative mt-9 h-10">
+      <div className="relative mt-9 h-10" aria-label="Negative gamma is red; positive gamma is green">
         <div className="absolute inset-x-0 top-1/2 h-2 -translate-y-1/2 overflow-hidden rounded-full bg-surface-3">
           <div
-            className="absolute inset-y-0 left-0 bg-linear-to-r from-fall-600/20 to-fall-400/80"
+            className="absolute inset-y-0 left-0 bg-linear-to-r from-red-950/70 to-red-500/90"
             style={{ width: `${flipAt}%` }}
           />
           <div
-            className="absolute inset-y-0 right-0 bg-linear-to-r from-rise-400/80 to-rise-600/20"
+            className="absolute inset-y-0 right-0 bg-linear-to-r from-green-500/90 to-green-950/70"
             style={{ left: `${flipAt}%` }}
           />
         </div>
