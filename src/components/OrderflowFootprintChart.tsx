@@ -4205,17 +4205,18 @@ export function OrderflowFootprintChart({
 
       let peakPosDexKey = -1;
       let peakNegDexKey = -1;
-      if (metric === 'dex') {
+      if (metric !== 'gex') {
         let bestPos = 0;
         let bestNeg = 0;
         for (const item of rows) {
-          if (!Number.isFinite(item.row.dex)) continue;
-          if (item.row.dex > bestPos) {
-            bestPos = item.row.dex;
+          const value = getButterflyExposureValues(item.row, metric).net;
+          if (!Number.isFinite(value)) continue;
+          if (value > bestPos) {
+            bestPos = value;
             peakPosDexKey = item.strikeKey;
           }
-          if (item.row.dex < bestNeg) {
-            bestNeg = item.row.dex;
+          if (value < bestNeg) {
+            bestNeg = value;
             peakNegDexKey = item.strikeKey;
           }
         }
@@ -8619,7 +8620,7 @@ export function OrderflowFootprintChart({
       ) => {
         const wingRows = wingMeta.rows;
         if (wingRows.length === 0) return;
-        const metric = wingMeta.meta.metric;
+        const metric = wingMeta.meta.metric as ButterflyExposureMetric;
         // Each wing computes its own bar pitch & stable spot-centered maxAbs so one cloud never distorts the other
         const midPriceRef =
           chartButterflyGrid.spotRef > 0
@@ -8669,12 +8670,13 @@ export function OrderflowFootprintChart({
           const minDrawVal = maxAbs * 0.001;
 
           ctx.globalAlpha = isHovBar ? 1 : 0.96;
-          if (putV !== null && putV < -minDrawVal) {
+          const sideCanBeEitherSign = metric === 'vex' || metric === 'cex';
+          if (putV !== null && (sideCanBeEitherSign ? Math.abs(putV) > minDrawVal : putV < -minDrawVal)) {
             const pw = Math.max(1.5, Math.min(halfW, (Math.abs(putV) / maxAbs) * halfW));
             ctx.fillStyle = PUT_COL;
             ctx.fillRect(zeroX - pw, gy - singleBarH * 0.5, pw, singleBarH);
           }
-          if (callV !== null && callV > minDrawVal) {
+          if (callV !== null && (sideCanBeEitherSign ? Math.abs(callV) > minDrawVal : callV > minDrawVal)) {
             const cwW = Math.max(1.5, Math.min(halfW, (Math.abs(callV) / maxAbs) * halfW));
             ctx.fillStyle = CALL_COL;
             ctx.fillRect(zeroX, gy - singleBarH * 0.5, cwW, singleBarH);
@@ -10829,11 +10831,10 @@ export function OrderflowFootprintChart({
         }
         if (bestItem) {
           const r = bestItem.row;
-          const isGex = wingMeta.meta.metric === 'gex';
-          const putVal = isGex ? (typeof r.put_gex === 'number' ? r.put_gex : null) : (typeof r.put_dex === 'number' ? r.put_dex : null);
-          const callVal = isGex ? (typeof r.call_gex === 'number' ? r.call_gex : null) : (typeof r.call_dex === 'number' ? r.call_dex : null);
-          const netVal = isGex ? r.gex : r.dex;
-          const confPct = isGex ? (r.gex_confidence_pct ?? null) : (r.dex_confidence_pct ?? null);
+          const metric = wingMeta.meta.metric as ButterflyExposureMetric;
+          const isGex = metric === 'gex';
+          const { put: putVal, call: callVal, net: netVal } = getButterflyExposureValues(r, metric);
+          const confPct = metric === 'gex' ? (r.gex_confidence_pct ?? null) : metric === 'dex' ? (r.dex_confidence_pct ?? null) : null;
           const isCw = isGex && wingMeta.walls.cw !== null && Math.abs(r.nq_strike - wingMeta.walls.cw) <= chartButterflyGrid.wallTol;
           const isPw = isGex && wingMeta.walls.pw !== null && Math.abs(r.nq_strike - wingMeta.walls.pw) <= chartButterflyGrid.wallTol;
           const isPeakPosDex = !isGex && bestItem.strikeKey === wingMeta.peakPosDexKey;
