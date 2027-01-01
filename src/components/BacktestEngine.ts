@@ -106,7 +106,8 @@ export function matchGreekProfileForCandle(
   const { sorted } = cached;
   let lo = 0;
   let hi = sorted.length - 1;
-  let best = sorted[0];
+  if (sorted[0].date > sessionDate) return null;
+  let best: HistoricalGreekProfile | null = null;
   while (lo <= hi) {
     const mid = (lo + hi) >>> 1;
     if (sorted[mid].date <= sessionDate) {

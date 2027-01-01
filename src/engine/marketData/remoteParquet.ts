@@ -18,9 +18,9 @@ function numberOrNull(value: unknown): number | null {
 export class RemoteParquetSource implements HistoricalSource {
   readonly meta: SourceMeta = {
     id: 'dubach-options', name: 'Dubach historical ETF options', datasets: ['options_chain'], symbols: ['SPY', 'QQQ', 'IWM'],
-    coverage: { from: '2008-01-01', to: '2025-12-31' }, license: 'mit', commercialUse: true,
+    coverage: { from: '2011-01-01', to: '2025-12-31' }, license: 'mit', commercialUse: true,
     realtime: false, delayedMinutes: 0, availability: 'ready',
-    note: 'MIT-licensed daily EOD option data. The app reads only requested Parquet columns and row groups over HTTPS range requests.',
+    note: 'MIT-licensed daily EOD option data. SPY and IWM begin in 2008; QQQ begins in 2011. The app reads requested Parquet columns and row groups over HTTPS range requests.',
     url: 'https://github.com/waterscep/sks-options-dataset-hist',
   };
 

@@ -1783,7 +1783,22 @@ function DeepGexTerminalApp() {
                         chain={hasStrikeReplay ? [] : snapshot?.chain_sample || []}
                         underlyingSpot={hasStrikeReplay ? activeMappedSpot : underlyingSpot}
                         symbolLabel={hasStrikeReplay ? `${selectedSymbol} (REPLAY)` : selectedSymbol}
+                        marketSymbol={selectedSymbol}
                         feedModeBadge={activeFeedBadge}
+                        delayedData={{
+                          rows: hasStrikeReplay ? historicalGexReplay!.gex_levels_top : snapshot?.gex_levels_top || [],
+                          surface: hasStrikeReplay ? historicalGexReplay!.gex_surface : snapshot?.gex_surface || [],
+                          callWallNq: hasStrikeReplay ? historicalGexReplay!.call_wall_nq : snapshot?.dealer_exposure.call_wall_nq ?? null,
+                          putWallNq: hasStrikeReplay ? historicalGexReplay!.put_wall_nq : snapshot?.dealer_exposure.put_wall_nq ?? null,
+                          gammaFlipNq: hasStrikeReplay ? historicalGexReplay!.gamma_flip_nq : snapshot?.dealer_exposure.gamma_flip_nq ?? null,
+                        }}
+                        staticData={!hasStrikeReplay && snapshot?.premarket_static ? {
+                          rows: snapshot.premarket_static.gex_levels_top,
+                          surface: snapshot.premarket_static.gex_surface,
+                          callWallNq: snapshot.premarket_static.call_wall_nq,
+                          putWallNq: snapshot.premarket_static.put_wall_nq,
+                          gammaFlipNq: snapshot.premarket_static.gamma_flip_nq,
+                        } : undefined}
                       />
                     )}
 

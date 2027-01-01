@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type MouseEvent } from 'react';
-import { computeStrikeGexAndDexAccuracyPct, type GexStrikeRow, type GexSurfacePoint, type OptionRow } from '../lib/quantMath';
+import { computeStrikeGexAndDexAccuracyPct, type GexStrikeRow, type GexSurfacePoint, type OptionRow, type OrderflowCandle, type OrderflowTimeframe } from '../lib/quantMath';
 import {
   getButterflyCloudMeta,
   getActiveCloudIds,
@@ -16,6 +16,14 @@ import {
 import { ButterflyCloudInlineSetup, ButterflyCloudListManagerInline, ButterflyCloudSelectorInline } from './ButterflyCloudPicker';
 
 type ProfileHorizon = 'all' | '2' | '7' | '30' | '90';
+type ButterflyVolumeTimeframe = '1H' | '4H' | '1D' | '1W';
+
+const VP_CANDLE_REQUESTS: Record<ButterflyVolumeTimeframe, { timeframe: OrderflowTimeframe; limit: number }> = {
+  '1H': { timeframe: '1m', limit: 60 },
+  '4H': { timeframe: '5m', limit: 48 },
+  '1D': { timeframe: '15m', limit: 96 },
+  '1W': { timeframe: '1h', limit: 168 },
+};
 
 interface FeedProfileData {
   rows: GexStrikeRow[];
@@ -50,11 +58,12 @@ interface GexProfileChartProps {
   cloudPrefs?: Record<string, unknown>;
   onCloudPrefsChange?: (prefs: Record<string, unknown>) => void;
   maxClouds?: number;
+  marketSymbol?: string;
 }
 
 const PUT_COLOR = '#8B5CF6';
 const CALL_COLOR = '#EDE9FE';
-const NET_COLOR = '#C4B5FD';
+const NET_COLOR = '#49365E';
 
 function formatStrikePrice(px: number): string {
   if (Math.abs(px) >= 1000) return px.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 1 });
@@ -107,6 +116,7 @@ interface ButterflyIndicatorSettings {
   opacity: number;
   rowHeight: number;
   rowCount: 30 | 45 | 60;
+  vpTimeframe: ButterflyVolumeTimeframe;
 }
 
 const BUTTERFLY_SETTINGS_KEY = 'quantlab_butterfly_indicator_settings_v1';
@@ -120,6 +130,7 @@ const DEFAULT_BUTTERFLY_SETTINGS: ButterflyIndicatorSettings = {
   opacity: 90,
   rowHeight: 11,
   rowCount: 45,
+  vpTimeframe: '1D',
 };
 
 function readButterflyIndicatorSettings(): Record<string, ButterflyIndicatorSettings> {
@@ -143,6 +154,7 @@ interface ButterflyPanelProps {
   settings: ButterflyIndicatorSettings;
   onSettingsChange: (patch: Partial<ButterflyIndicatorSettings>) => void;
   onRemove?: () => void;
+  vpHasCandleData?: boolean;
 }
 
 function ExposureButterflyPanel({
@@ -155,6 +167,7 @@ function ExposureButterflyPanel({
   settings,
   onSettingsChange,
   onRemove,
+  vpHasCandleData = false,
 }: ButterflyPanelProps) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [hovered, setHovered] = useState<{ item: ButterflyRowItem; x: number; y: number } | null>(null);
@@ -165,17 +178,18 @@ function ExposureButterflyPanel({
     [items, settings.showPuts, settings.showCalls],
   );
 
+  const vpTimeframe = ['1H', '4H', '1D', '1W'].includes(settings.vpTimeframe) ? settings.vpTimeframe : '1D';
   const maxAbs = useMemo(() => {
-    let m = cloudId === 'iv_walls' ? 0.1 : 1;
+    let m = cloudId === 'iv_walls' ? 0.1 : 0;
     for (const it of items) {
       if (it.putVal !== null) m = Math.max(m, Math.abs(it.putVal));
       if (it.callVal !== null) m = Math.max(m, Math.abs(it.callVal));
       m = Math.max(m, Math.abs(it.netVal));
     }
-    return cloudId === 'iv_walls' ? Math.max(m * 1.02, 0.5) : m * 1.02;
+    return cloudId === 'iv_walls' ? Math.max(m * 1.02, 0.5) : Math.max(m * 1.02, Number.EPSILON);
   }, [items, cloudId]);
 
-  const toPct = (v: number) => Math.max(0, Math.min(48, (Math.abs(v) / maxAbs) * 48));
+  const toPct = (v: number) => Math.max(1.5, Math.min(48, (Math.abs(v) / maxAbs) * 48));
   const rowHeight = cloudId === 'iv_walls' ? Math.max(settings.rowHeight, 18) : settings.rowHeight;
   const barHeight = cloudId === 'iv_walls' ? 9 : 6;
   const ivBaselinePct = cloudId === 'iv_walls' ? items.find((item) => item.ivBaselinePct !== undefined)?.ivBaselinePct : undefined;
@@ -191,6 +205,11 @@ function ExposureButterflyPanel({
         <span className="text-[11px] font-semibold tracking-tight text-slate-100 truncate">
           {meta.label} — {symbolLabel}
         </span>
+        {cloudId === 'volume_delta' && (
+          <span className="text-[9px] font-mono text-slate-400">
+            {vpHasCandleData ? 'Trade volume / delta' : 'Options volume / OI fallback'} · {vpTimeframe}
+          </span>
+        )}
         <div className="flex shrink-0 items-center gap-1">
           <button
             type="button"
@@ -280,6 +299,22 @@ function ExposureButterflyPanel({
               <option value={60}>60 strikes</option>
             </select>
           </label>
+          {cloudId === 'volume_delta' && (
+            <label className="flex items-center gap-2 rounded border border-line bg-surface-2 px-2 py-1.5 text-slate-300">
+              <span>Lookback</span>
+              <select
+                value={vpTimeframe}
+                onChange={(event) => onSettingsChange({ vpTimeframe: event.target.value as ButterflyVolumeTimeframe })}
+                className="min-w-0 flex-1 rounded border border-line bg-surface-0 px-1.5 py-1 text-slate-100"
+                aria-label="Volume profile lookback"
+              >
+                <option value="1H">1 hour</option>
+                <option value="4H">4 hours</option>
+                <option value="1D">1 day</option>
+                <option value="1W">1 week</option>
+              </select>
+            </label>
+          )}
           <label className="flex items-center gap-2 rounded border border-line bg-surface-2 px-2 py-1.5 text-slate-300">
             <span>Row size {settings.rowHeight}px</span>
             <input
@@ -321,10 +356,10 @@ function ExposureButterflyPanel({
             </div>
           ) : items.map((it) => {
             const isHov = hovered?.item.key === it.key;
-            const minDrawVal = maxAbs * 0.001;
+            const minDrawVal = Math.max(maxAbs * 0.000001, Number.EPSILON);
             const isIvWalls = cloudId === 'iv_walls';
-            const putW = settings.showPuts && it.putVal !== null && (isIvWalls ? Math.abs(it.putVal) > minDrawVal : it.putVal < -minDrawVal) ? toPct(it.putVal) : 0;
-            const callW = settings.showCalls && it.callVal !== null && (isIvWalls ? Math.abs(it.callVal) > minDrawVal : it.callVal > minDrawVal) ? toPct(it.callVal) : 0;
+            const putW = settings.showPuts && it.putVal !== null && Math.abs(it.putVal) > minDrawVal ? toPct(it.putVal) : 0;
+            const callW = settings.showCalls && it.callVal !== null && Math.abs(it.callVal) > minDrawVal ? toPct(it.callVal) : 0;
             const netW = settings.showNet && Math.abs(it.netVal) > minDrawVal ? toPct(it.netVal) : 0;
             const netNeg = it.netVal < 0;
 
@@ -336,12 +371,29 @@ function ExposureButterflyPanel({
                 className={`relative w-full flex items-center cursor-crosshair transition-colors border-b border-white/[0.035] ${isHov ? 'bg-white/[0.10]' : it.isSpot ? 'bg-white/[0.08]' : ''}`}
                 style={{ height: rowHeight }}
               >
-                {/* Put wing (LEFT of 0, purple — thin & long) */}
+                {/* Net occupies a separate lower lane, so it never hides either exposure wing. */}
+                {netW > 0 && (
+                  <div
+                    className={`absolute z-0 ${netNeg ? 'rounded-l-[1px]' : 'rounded-r-[1px]'}`}
+                    style={{
+                      height: 2,
+                      bottom: 1,
+                      ...(netNeg ? { right: '50%' } : { left: '50%' }),
+                      width: `${netW}%`,
+                      backgroundColor: settings.netColor,
+                      boxShadow: `0 0 3px ${settings.netColor}`,
+                      opacity: isHov ? 1 : settings.opacity / 100,
+                    }}
+                  />
+                )}
+
+                {/* Put wing (left of zero) */}
                 {putW > 0 && (
                   <div
-                    className="absolute rounded-l-[2px] shadow-sm"
+                    className="absolute z-10 rounded-l-[2px] shadow-sm"
                     style={{
                       height: barHeight,
+                      top: '35%',
                       right: '50%',
                       width: `${putW}%`,
                       backgroundColor: settings.putColor,
@@ -353,9 +405,10 @@ function ExposureButterflyPanel({
                 {/* Call wing (RIGHT of zero — thin and long) */}
                 {callW > 0 && (
                   <div
-                    className="absolute rounded-r-[2px] shadow-sm"
+                    className="absolute z-10 rounded-r-[2px] shadow-sm"
                     style={{
                       height: barHeight,
+                      top: '35%',
                       left: '50%',
                       width: `${callW}%`,
                       backgroundColor: settings.callColor,
@@ -364,19 +417,6 @@ function ExposureButterflyPanel({
                   />
                 )}
 
-                {/* Net overlay bar, centered on zero */}
-                {netW > 0 && (
-                  <div
-                    className={`absolute ${netNeg ? 'rounded-l-[1px]' : 'rounded-r-[1px]'}`}
-                    style={{
-                      height: barHeight,
-                      ...(netNeg ? { right: '50%' } : { left: '50%' }),
-                      width: `${netW}%`,
-                      backgroundColor: settings.netColor,
-                      opacity: isHov ? 1 : settings.opacity / 100,
-                    }}
-                  />
-                )}
               </div>
             );
           })}
@@ -731,6 +771,7 @@ function buildVolumeDeltaButterflyItems(
   maxRows: number,
   nqSpot: number,
   chain: OptionRow[],
+  orderflowCandles: OrderflowCandle[] = [],
 ): ButterflyRowItem[] {
   const rows = feed.rows || [];
   if (!rows.length) return [];
@@ -742,15 +783,47 @@ function buildVolumeDeltaButterflyItems(
   const ordered = byDistance.slice(0, maxRows).sort((a, b) => b.nq_strike - a.nq_strike);
 
   const volByStrike = new Map<number, { callVol: number; putVol: number }>();
+  let hasOrderflowVolume = false;
+  if (orderflowCandles.length > 0) {
+    const addAtPrice = (price: number, callVol: number, putVol: number) => {
+      if (!Number.isFinite(price)) return;
+      let nearest = ordered[0];
+      let nearestDistance = Math.abs(nearest.nq_strike - price);
+      for (const row of ordered) {
+        const distance = Math.abs(row.nq_strike - price);
+        if (distance < nearestDistance) {
+          nearest = row;
+          nearestDistance = distance;
+        }
+      }
+      const key = Math.round(nearest.strike * 100);
+      const current = volByStrike.get(key) || { callVol: 0, putVol: 0 };
+      current.callVol += Math.max(0, callVol);
+      current.putVol += Math.max(0, putVol);
+      volByStrike.set(key, current);
+      hasOrderflowVolume = hasOrderflowVolume || callVol > 0 || putVol > 0;
+    };
+    for (const candle of orderflowCandles) {
+      if (Array.isArray(candle.levels) && candle.levels.length > 0) {
+        for (const level of candle.levels) addAtPrice(level.price, level.askVol, level.bidVol);
+      } else {
+        const delta = Number(candle.delta) || 0;
+        const total = Math.max(0, Number(candle.v) || 0);
+        addAtPrice(candle.c, Math.max(0, (total + delta) / 2), Math.max(0, (total - delta) / 2));
+      }
+    }
+  }
   let anyOptVol = false;
-  for (const c of chain) {
-    const key = Math.round(c.strike * 100);
-    const cur = volByStrike.get(key) || { callVol: 0, putVol: 0 };
-    const v = Number.isFinite(c.volume) ? Math.max(0, c.volume) : 0;
-    if (v > 0) anyOptVol = true;
-    if (c.right === 'C') cur.callVol += v;
-    else cur.putVol += v;
-    volByStrike.set(key, cur);
+  if (!hasOrderflowVolume) {
+    for (const c of chain) {
+      const key = Math.round(c.strike * 100);
+      const cur = volByStrike.get(key) || { callVol: 0, putVol: 0 };
+      const v = Number.isFinite(c.volume) ? Math.max(0, c.volume) : 0;
+      if (v > 0) anyOptVol = true;
+      if (c.right === 'C') cur.callVol += v;
+      else cur.putVol += v;
+      volByStrike.set(key, cur);
+    }
   }
 
   let spotRowKey = '';
@@ -770,8 +843,8 @@ function buildVolumeDeltaButterflyItems(
   return ordered.map((row) => {
     const key = `${row.strike}-${row.nq_strike}`;
     const vEntry = volByStrike.get(Math.round(row.strike * 100));
-    const callMag = anyOptVol ? (vEntry?.callVol ?? 0) : Math.max(0, row.call_oi || 0);
-    const putMag = anyOptVol ? (vEntry?.putVol ?? 0) : Math.max(0, row.put_oi || 0);
+    const callMag = hasOrderflowVolume ? (vEntry?.callVol ?? 0) : anyOptVol ? (vEntry?.callVol ?? 0) : Math.max(0, row.call_oi || 0);
+    const putMag = hasOrderflowVolume ? (vEntry?.putVol ?? 0) : anyOptVol ? (vEntry?.putVol ?? 0) : Math.max(0, row.put_oi || 0);
     return {
       key,
       strike: row.strike,
@@ -782,7 +855,7 @@ function buildVolumeDeltaButterflyItems(
       callOi: row.call_oi,
       putOi: row.put_oi,
       accPct: row.overall_confidence_pct ?? 90,
-      accReason: anyOptVol ? 'Options volume skew (Call vs Put)' : 'Open Interest skew (Call vs Put)',
+      accReason: hasOrderflowVolume ? 'Underlying trade profile (ask volume vs bid volume)' : anyOptVol ? 'Options volume skew (Call vs Put)' : 'Open Interest skew (Call vs Put)',
       isSpot: key === spotRowKey,
       isCw: false,
       isPw: false,
@@ -807,6 +880,7 @@ export function GexProfileChart({
   cloudPrefs,
   onCloudPrefsChange,
   maxClouds = 3,
+  marketSymbol = 'NQ',
 }: GexProfileChartProps) {
   const [dteHorizon, setDteHorizon] = useState<ProfileHorizon>('all');
   const [localPair, setLocalPair] = useState<ButterflyCloudPair | null>(() => readSavedButterflyPair(cloudPrefs));
@@ -815,6 +889,7 @@ export function GexProfileChart({
     [cloudPrefs, localPair],
   );
   const [cloudSettings, setCloudSettings] = useState<Record<string, ButterflyIndicatorSettings>>(() => readButterflyIndicatorSettings());
+  const [vpCandlesByTimeframe, setVpCandlesByTimeframe] = useState<Record<string, OrderflowCandle[]>>({});
   useEffect(() => {
     try { localStorage.setItem(BUTTERFLY_SETTINGS_KEY, JSON.stringify(cloudSettings)); } catch { /* storage can be unavailable */ }
   }, [cloudSettings]);
@@ -832,6 +907,42 @@ export function GexProfileChart({
   const activeCloudIds: ButterflyCloudId[] = maxClouds > 3
     ? sanitizeButterflyCloudList(cloudPrefs?.marketFeedButterflyClouds, maxClouds) ?? localMarketFeedClouds.slice(0, maxClouds)
     : getActiveCloudIds(activePair);
+  const requestedVpTimeframes = [...new Set(activeCloudIds.flatMap((slot, index) => {
+    if (slot !== 'volume_delta') return [];
+    const timeframe = cloudSettings[String(index)]?.vpTimeframe;
+    return [(['1H', '4H', '1D', '1W'].includes(timeframe) ? timeframe : '1D') as ButterflyVolumeTimeframe];
+  }))];
+  const requestedVpTimeframesKey = requestedVpTimeframes.join(',');
+
+  useEffect(() => {
+    const timeframes = requestedVpTimeframesKey
+      ? requestedVpTimeframesKey.split(',') as ButterflyVolumeTimeframe[]
+      : [];
+    if (!timeframes.length) {
+      setVpCandlesByTimeframe({});
+      return;
+    }
+    const controller = new AbortController();
+    const load = async () => {
+      const entries = await Promise.all(timeframes.map(async (lookback) => {
+        const request = VP_CANDLE_REQUESTS[lookback];
+        try {
+          const response = await fetch(
+            `/api/orderflow/candles?symbol=${encodeURIComponent(marketSymbol)}&timeframe=${request.timeframe}&limit=${request.limit}`,
+            { signal: controller.signal },
+          );
+          if (!response.ok) return [lookback, []] as const;
+          const payload = await response.json() as { candles?: OrderflowCandle[] };
+          return [lookback, Array.isArray(payload.candles) ? payload.candles : []] as const;
+        } catch {
+          return [lookback, []] as const;
+        }
+      }));
+      if (!controller.signal.aborted) setVpCandlesByTimeframe(Object.fromEntries(entries));
+    };
+    void load();
+    return () => controller.abort();
+  }, [marketSymbol, requestedVpTimeframesKey]);
 
   const handlePairChange = (next: ButterflyCloudPair) => {
     setLocalPair(next);
@@ -861,11 +972,12 @@ export function GexProfileChart({
     [staticData, dteHorizon, nqSpot],
   );
 
-  const buildSlotItems = (slotId: ButterflyCloudId, rowCount: number): ButterflyRowItem[] => {
+  const buildSlotItems = (slotId: ButterflyCloudId, rowCount: number, settings: ButterflyIndicatorSettings): ButterflyRowItem[] => {
     const meta = getButterflyCloudMeta(slotId);
     const feed = meta.feed === 'daily' ? resolvedStatic : resolvedDelayed;
     if (slotId === 'volume_delta' || meta.metric === 'vp_delta') {
-      return buildVolumeDeltaButterflyItems(feed, rowCount, nqSpot, chain);
+      const timeframe = ['1H', '4H', '1D', '1W'].includes(settings.vpTimeframe) ? settings.vpTimeframe : '1D';
+      return buildVolumeDeltaButterflyItems(feed, rowCount, nqSpot, chain, vpCandlesByTimeframe[timeframe] || []);
     }
     if (slotId === 'iv_walls') {
       return buildIvWallButterflyItems(feed, rowCount, nqSpot, chain);
@@ -879,7 +991,7 @@ export function GexProfileChart({
       slot,
       meta: getButterflyCloudMeta(slot),
       settings,
-      items: buildSlotItems(slot, settings.rowCount),
+      items: buildSlotItems(slot, settings.rowCount, settings),
       index,
     };
   });
@@ -962,6 +1074,7 @@ export function GexProfileChart({
                   netLabel={isVp ? 'Net' : slot === 'iv_walls' ? 'IV Skew' : meta.metric === 'gex' ? 'Net γ' : 'Net Δ'}
                   items={items}
                   settings={settings}
+                  vpHasCandleData={slot === 'volume_delta' && (vpCandlesByTimeframe[settings.vpTimeframe] || []).length > 0}
                   onSettingsChange={(patch) => updateCloudSettings(index, patch)}
                   onRemove={
                     maxClouds > 3

@@ -3,9 +3,9 @@ import type { SourceMeta } from './types.ts';
 export const MARKET_DATA_SOURCES: SourceMeta[] = [
   {
     id: 'dubach-options', name: 'Dubach historical ETF options', datasets: ['options_chain'], symbols: ['SPY', 'QQQ', 'IWM'],
-    coverage: { from: '2008-01-01', to: '2025-12-31' }, license: 'mit', commercialUse: true,
+    coverage: { from: '2011-01-01', to: '2025-12-31' }, license: 'mit', commercialUse: true,
     realtime: false, delayedMinutes: 0, availability: 'ready',
-    note: 'Daily EOD chain snapshots with OI and Greeks. Public yearly Parquet files are queried remotely; no archive is copied.',
+    note: 'Daily EOD chain snapshots with OI and Greeks. SPY and IWM begin in 2008; QQQ begins in 2011. Public yearly Parquet files are queried remotely; no archive is copied.',
     url: 'https://github.com/waterscep/sks-options-dataset-hist',
   },
   {

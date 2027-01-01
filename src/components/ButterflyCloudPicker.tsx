@@ -390,8 +390,8 @@ export function ButterflyCloudListManagerInline({
   onChange,
   max = 10,
 }: ButterflyCloudListManagerInlineProps) {
-  const addCloud = () => {
-    if (value.length < max) onChange([...value, '15m_gex']);
+  const addCloud = (cloud: ButterflyCloudId = '15m_gex') => {
+    if (value.length < max) onChange([...value, cloud]);
   };
 
   const removeCloud = (index: number) => {
@@ -406,7 +406,7 @@ export function ButterflyCloudListManagerInline({
     <div className="w-full space-y-2">
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-5">
         {value.map((cloudId, index) => (
-          <div key={`${cloudId}-${index}`} className="flex min-w-0 items-center gap-1.5 rounded border border-[var(--dc-border)] bg-surface-0 p-2">
+          <div key={`${cloudId}-${index}`} className="group flex min-w-0 items-center gap-1.5 rounded border border-[var(--dc-border)] bg-surface-0 p-2">
             <span className="w-5 shrink-0 text-[9px] font-mono text-slate-500">{index + 1}</span>
             <select
               value={cloudId}
@@ -423,16 +423,30 @@ export function ButterflyCloudListManagerInline({
               onClick={() => removeCloud(index)}
               title={`Remove butterfly cloud ${index + 1}`}
               aria-label={`Remove butterfly cloud ${index + 1}`}
-              className="rounded p-1 text-rose-300 hover:bg-rose-500/10 hover:text-rose-200"
+              className="rounded p-1 text-rose-300 opacity-0 transition-opacity hover:bg-rose-500/10 hover:text-rose-200 group-hover:opacity-100 focus:opacity-100"
             >
               <X className="h-3.5 w-3.5" />
             </button>
           </div>
         ))}
-        {value.length === 0 && (
-          <div className="flex min-h-10 items-center rounded border border-dashed border-[var(--dc-border)] px-3 text-[10px] text-slate-500">
-            No butterfly clouds selected.
-          </div>
+        {value.length < max && (
+          <label className="flex min-h-10 min-w-0 items-center gap-1.5 rounded border border-dashed border-violet-500/50 bg-surface-0 px-2 py-2 text-[10px] text-slate-400 hover:border-violet-400">
+            <span className="w-5 shrink-0 font-mono text-slate-500">{value.length + 1}</span>
+            <span className="shrink-0 font-semibold uppercase tracking-wide">Empty</span>
+            <select
+              value=""
+              onChange={(event) => {
+                if (event.target.value) addCloud(event.target.value as ButterflyCloudId);
+              }}
+              aria-label="Add butterfly cloud"
+              className="min-w-0 flex-1 rounded border border-[var(--dc-border)] bg-surface-1 px-2 py-1.5 text-[10px] font-semibold text-slate-100"
+            >
+              <option value="">Choose cloud…</option>
+              {BUTTERFLY_CLOUD_OPTIONS.map((option) => (
+                <option key={option.id} value={option.id}>{option.label}</option>
+              ))}
+            </select>
+          </label>
         )}
       </div>
       <div className="flex items-center justify-between gap-2">

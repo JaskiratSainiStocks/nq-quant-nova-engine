@@ -244,6 +244,7 @@ function MarketFeedChartTile({
       chain={snapshot?.chain_sample || []}
       underlyingSpot={underlyingSpot}
       symbolLabel={chart.symbol}
+      marketSymbol={chart.symbol}
       feedModeBadge={active.feedBadge}
       title={onlyIv ? 'IV Walls' : 'GEX Clouds'}
       delayedData={{
