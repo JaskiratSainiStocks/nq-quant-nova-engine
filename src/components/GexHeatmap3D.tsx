@@ -33,7 +33,7 @@ const GREEK_METRICS: Array<{ id: GreekMetric; label: string; display: string }> 
 ];
 function getGreekValue(point: GexSurfacePoint, metric: GreekMetric): number {
   if (metric === 'gamma') return point.net_gex;
-  if (metric === 'delta') return point.net_dex;
+  if (metric === 'delta') return point.net_dex ?? 0;
   if (metric === 'vanna') return point.net_vanna ?? 0;
   if (metric === 'charm') return point.net_charm ?? 0;
   if (metric === 'vega') return point.net_vega ?? 0;
