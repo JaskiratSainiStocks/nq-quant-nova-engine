@@ -8569,9 +8569,12 @@ export function OrderflowFootprintChart({
       chartButterflyGrid &&
       ([0, 1, 2] as const).some((si) => chartButterflyGrid.wings[si] && layout.wingWidths[si] > 0)
     ) {
-      const PUT_COL = gexPutBarCol; // Up-candle color (green normally)
-      const CALL_COL = gexCallBarCol; // Down-candle color (red normally)
-      const NET_COL = gexNetFlipBarCol; // Fixed gold key level
+      // Keep butterfly wings to the app palette: white, violet, and near-black net.
+      const PUT_COL = '#EDE9FE';
+      const CALL_COL = '#8B5CF6';
+      const NET_COL = '#17131F';
+      const NET_STROKE = '#EDE9FE';
+      const VP_COL = PUT_COL;
 
       type GreekWing = Extract<NonNullable<(typeof chartButterflyGrid.wings)[number]>, { kind: 'greek' }>;
       type VpWing = Extract<NonNullable<(typeof chartButterflyGrid.wings)[number]>, { kind: 'vp' }>;
@@ -8667,8 +8670,12 @@ export function OrderflowFootprintChart({
           if (Math.abs(netV) > minDrawVal) {
             const nw = Math.max(1.5, Math.min(halfW, (Math.abs(netV) / maxAbs) * halfW));
             ctx.fillStyle = NET_COL;
-            if (netV < 0) ctx.fillRect(zeroX - nw, gy - singleBarH * 0.5, nw, singleBarH);
-            else ctx.fillRect(zeroX, gy - singleBarH * 0.5, nw, singleBarH);
+            ctx.strokeStyle = NET_STROKE;
+            ctx.lineWidth = 0.75;
+            const netX = netV < 0 ? zeroX - nw : zeroX;
+            const netY = gy - singleBarH * 0.5;
+            ctx.fillRect(netX, netY, nw, singleBarH);
+            ctx.strokeRect(netX + 0.5, netY + 0.5, Math.max(1, nw - 1), Math.max(1, singleBarH - 1));
           }
         }
         ctx.restore();
@@ -8758,7 +8765,7 @@ export function OrderflowFootprintChart({
           if (item.vol > maxVol * 0.002) {
             const vw = Math.max(1.5, Math.min(halfW, (item.vol / maxVol) * halfW));
             ctx.globalAlpha = isHovVol ? 1 : item.isPoc ? 1 : item.inVa ? 0.92 : 0.58;
-            ctx.fillStyle = NET_COL;
+            ctx.fillStyle = VP_COL;
             ctx.fillRect(zeroX, gy - barH * 0.5, vw, barH);
             if (item.isPoc) {
               ctx.strokeStyle = isLight ? '#09070F' : '#ffffff';
