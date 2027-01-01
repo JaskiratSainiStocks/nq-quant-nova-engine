@@ -377,6 +377,7 @@ export function GreeksWorkspace({
           chain={hasStrikeReplay ? [] : snapshot?.chain_sample || []}
           underlyingSpot={hasStrikeReplay ? activeMappedSpot : underlyingSpot}
           symbolLabel={hasStrikeReplay ? `${symbol} (REPLAY)` : symbol}
+          marketSymbol={symbol}
           feedModeBadge={activeFeedBadge}
           delayedData={
             hasStrikeReplay
