@@ -1642,8 +1642,16 @@ export function OrderflowFootprintChart({
   const bfHasGex15m = Boolean(activeButterflyPair?.includes('15m_gex'));
   const bfHasDexDaily = Boolean(activeButterflyPair?.includes('daily_dex'));
   const bfHasDex15m = Boolean(activeButterflyPair?.includes('15m_dex'));
-  const allowDailyFeed = hasButterflySync ? (bfHasGexDaily || bfHasDexDaily) : activeGexFeedMode !== 'delayed';
-  const allow15mFeed = hasButterflySync ? (bfHasGex15m || bfHasDex15m) : activeGexFeedMode !== 'static';
+  const bfHasVexDaily = Boolean(activeButterflyPair?.includes('daily_vex'));
+  const bfHasVex15m = Boolean(activeButterflyPair?.includes('15m_vex'));
+  const bfHasCexDaily = Boolean(activeButterflyPair?.includes('daily_cex'));
+  const bfHasCex15m = Boolean(activeButterflyPair?.includes('15m_cex'));
+  const allowDailyFeed = hasButterflySync
+    ? (bfHasGexDaily || bfHasDexDaily || bfHasVexDaily || bfHasCexDaily)
+    : activeGexFeedMode !== 'delayed';
+  const allow15mFeed = hasButterflySync
+    ? (bfHasGex15m || bfHasDex15m || bfHasVex15m || bfHasCex15m)
+    : activeGexFeedMode !== 'static';
   const effectiveGexDaily = gexVisible && (hasButterflySync ? bfHasGexDaily : showGexZones && allowDailyFeed && (activeGexFeedMode === 'static' || showGexDailyWalls));
   const effectiveGex15m = gexVisible && (hasButterflySync ? bfHasGex15m : showGexZones && allow15mFeed && (activeGexFeedMode === 'delayed' || showGex15mWalls));
   const effectiveDexDaily = gexVisible && (hasButterflySync ? bfHasDexDaily : showDexZones && allowDailyFeed && (activeGexFeedMode === 'static' || showDexDailyWalls));
