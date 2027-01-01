@@ -59,7 +59,9 @@ export class EngineResponse {
 
   write(chunk: string | Uint8Array): boolean {
     this.openStream();
-    if (this.closed || !this.controller) throw new Error('Response stream is closed');
+    // A browser may leave an SSE connection while async feed setup is still running.
+    // Treat that as a normal closed response instead of throwing from the handler.
+    if (this.closed || !this.controller) return false;
     this.controller.enqueue(typeof chunk === 'string' ? encoder.encode(chunk) : chunk);
     return true;
   }
@@ -73,7 +75,10 @@ export class EngineResponse {
   }
 
   on(event: string, listener: CloseListener): this {
-    if (event === 'close') this.closeListeners.push(listener);
+    if (event === 'close') {
+      if (this.closed) listener();
+      else this.closeListeners.push(listener);
+    }
     return this;
   }
 
