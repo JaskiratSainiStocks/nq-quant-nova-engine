@@ -10,20 +10,46 @@ import {
   readLocalMarketFeedButterflyClouds,
   writeLocalMarketFeedButterflyClouds,
   sanitizeButterflyCloudList,
+  readLocalVpButterflyTfs,
+  sanitizeVpButterflyTfTuple,
+  writeLocalVpButterflyTfs,
+  vpTimeframeToMs,
+  formatVpButterflyTf,
+  VP_UNIT_OPTIONS,
+  VP_DURATION_OPTIONS,
+  type VpButterflyTimeframe,
   type ButterflyCloudId,
   type ButterflyCloudPair,
 } from '../lib/butterflyCloudPrefs';
 import { ButterflyCloudInlineSetup, ButterflyCloudListManagerInline, ButterflyCloudSelectorInline } from './ButterflyCloudPicker';
 
 type ProfileHorizon = 'all' | '2' | '7' | '30' | '90';
-type ButterflyVolumeTimeframe = '1H' | '4H' | '1D' | '1W';
 
-const VP_CANDLE_REQUESTS: Record<ButterflyVolumeTimeframe, { timeframe: OrderflowTimeframe; limit: number }> = {
-  '1H': { timeframe: '1m', limit: 60 },
-  '4H': { timeframe: '5m', limit: 48 },
-  '1D': { timeframe: '15m', limit: 96 },
-  '1W': { timeframe: '1h', limit: 168 },
-};
+function timeframeKey(tf: VpButterflyTimeframe): string {
+  return `${tf.unit}:${tf.value}`;
+}
+
+function candleRequestFor(tf: VpButterflyTimeframe): { timeframe: OrderflowTimeframe; limit: number } {
+  const duration = vpTimeframeToMs(tf);
+  const choices: Array<{ timeframe: OrderflowTimeframe; ms: number }> = [
+    { timeframe: '1m', ms: 60_000 }, { timeframe: '5m', ms: 300_000 },
+    { timeframe: '15m', ms: 900_000 }, { timeframe: '1h', ms: 3_600_000 },
+    { timeframe: '4h', ms: 14_400_000 }, { timeframe: '1d', ms: 86_400_000 },
+  ];
+  const choice = choices.find((item) => duration / item.ms <= 240) ?? choices[choices.length - 1];
+  return { timeframe: choice.timeframe, limit: Math.max(1, Math.min(10_000, Math.ceil(duration / choice.ms))) };
+}
+
+function normalizeSavedButterflyTimeframe(value: unknown): VpButterflyTimeframe {
+  if (typeof value === 'string') {
+    const legacy: Record<string, VpButterflyTimeframe> = {
+      '1H': { unit: 'hourly', value: 1 }, '4H': { unit: 'hourly', value: 4 },
+      '1D': { unit: 'daily', value: 1 }, '1W': { unit: 'weekly', value: 1 },
+    };
+    return legacy[value] ?? DEFAULT_BUTTERFLY_SETTINGS.vpTimeframe;
+  }
+  return sanitizeVpButterflyTfTuple([value, null, null])[0] ?? DEFAULT_BUTTERFLY_SETTINGS.vpTimeframe;
+}
 
 interface FeedProfileData {
   rows: GexStrikeRow[];
@@ -63,7 +89,7 @@ interface GexProfileChartProps {
 
 const PUT_COLOR = '#8B5CF6';
 const CALL_COLOR = '#EDE9FE';
-const NET_COLOR = '#49365E';
+const NET_COLOR = '#C4B5FD';
 
 function formatStrikePrice(px: number): string {
   if (Math.abs(px) >= 1000) return px.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 1 });
@@ -116,7 +142,7 @@ interface ButterflyIndicatorSettings {
   opacity: number;
   rowHeight: number;
   rowCount: 30 | 45 | 60;
-  vpTimeframe: ButterflyVolumeTimeframe;
+  vpTimeframe: VpButterflyTimeframe;
 }
 
 const BUTTERFLY_SETTINGS_KEY = 'quantlab_butterfly_indicator_settings_v1';
@@ -130,7 +156,7 @@ const DEFAULT_BUTTERFLY_SETTINGS: ButterflyIndicatorSettings = {
   opacity: 90,
   rowHeight: 11,
   rowCount: 45,
-  vpTimeframe: '1D',
+  vpTimeframe: { unit: 'daily', value: 1 },
 };
 
 function readButterflyIndicatorSettings(): Record<string, ButterflyIndicatorSettings> {
@@ -138,10 +164,10 @@ function readButterflyIndicatorSettings(): Record<string, ButterflyIndicatorSett
   try {
     const parsed = JSON.parse(localStorage.getItem(BUTTERFLY_SETTINGS_KEY) || '{}');
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
-    return parsed as Record<string, ButterflyIndicatorSettings>;
-  } catch {
-    return {};
-  }
+    return Object.fromEntries(Object.entries(parsed as Record<string, Partial<ButterflyIndicatorSettings>>).map(([key, value]) => [
+      key, { ...DEFAULT_BUTTERFLY_SETTINGS, ...value, netColor: value?.netColor === '#49365E' ? NET_COLOR : (value?.netColor ?? NET_COLOR), vpTimeframe: normalizeSavedButterflyTimeframe(value?.vpTimeframe) },
+    ]));
+  } catch { return {}; }
 }
 
 interface ButterflyPanelProps {
@@ -178,7 +204,7 @@ function ExposureButterflyPanel({
     [items, settings.showPuts, settings.showCalls],
   );
 
-  const vpTimeframe = ['1H', '4H', '1D', '1W'].includes(settings.vpTimeframe) ? settings.vpTimeframe : '1D';
+  const vpTimeframe = normalizeSavedButterflyTimeframe(settings.vpTimeframe);
   const maxAbs = useMemo(() => {
     let m = cloudId === 'iv_walls' ? 0.1 : 0;
     for (const it of items) {
@@ -207,7 +233,7 @@ function ExposureButterflyPanel({
         </span>
         {cloudId === 'volume_delta' && (
           <span className="text-[9px] font-mono text-slate-400">
-            {vpHasCandleData ? 'Trade volume / delta' : 'Options volume / OI fallback'} · {vpTimeframe}
+            {vpHasCandleData ? 'Trade volume / delta' : 'Options volume / OI fallback'} · {formatVpButterflyTf(vpTimeframe)}
           </span>
         )}
         <div className="flex shrink-0 items-center gap-1">
@@ -303,16 +329,28 @@ function ExposureButterflyPanel({
             <label className="flex items-center gap-2 rounded border border-line bg-surface-2 px-2 py-1.5 text-slate-300">
               <span>Lookback</span>
               <select
-                value={vpTimeframe}
-                onChange={(event) => onSettingsChange({ vpTimeframe: event.target.value as ButterflyVolumeTimeframe })}
-                className="min-w-0 flex-1 rounded border border-line bg-surface-0 px-1.5 py-1 text-slate-100"
-                aria-label="Volume profile lookback"
+                value={vpTimeframe.unit}
+                onChange={(event) => {
+                  const unit = event.target.value as VpButterflyTimeframe['unit'];
+                  const value = VP_DURATION_OPTIONS[unit][0]?.value ?? 1;
+                  onSettingsChange({ vpTimeframe: { unit, value } });
+                }}
+                className="min-w-0 rounded border border-line bg-surface-0 px-1.5 py-1 text-slate-100"
+                aria-label="Volume profile timeframe unit"
               >
-                <option value="1H">1 hour</option>
-                <option value="4H">4 hours</option>
-                <option value="1D">1 day</option>
-                <option value="1W">1 week</option>
+                {VP_UNIT_OPTIONS.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
               </select>
+              {!['current_day', 'previous_day'].includes(vpTimeframe.unit) && (
+                <select
+                  value={vpTimeframe.value}
+                  onChange={(event) => onSettingsChange({ vpTimeframe: { ...vpTimeframe, value: Number(event.target.value) } })}
+                  className="min-w-0 flex-1 rounded border border-line bg-surface-0 px-1.5 py-1 text-slate-100"
+                  aria-label="Volume profile timeframe amount"
+                >
+                  {VP_DURATION_OPTIONS[vpTimeframe.unit].map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+                </select>
+              )}
+              <span className="shrink-0 font-mono text-[9px] text-violet-300">{formatVpButterflyTf(vpTimeframe)}</span>
             </label>
           )}
           <label className="flex items-center gap-2 rounded border border-line bg-surface-2 px-2 py-1.5 text-slate-300">
@@ -892,6 +930,12 @@ export function GexProfileChart({
   );
   const [cloudSettings, setCloudSettings] = useState<Record<string, ButterflyIndicatorSettings>>(() => readButterflyIndicatorSettings());
   const [vpCandlesByTimeframe, setVpCandlesByTimeframe] = useState<Record<string, OrderflowCandle[]>>({});
+  const [localVpTfTuple, setLocalVpTfTuple] = useState(() => readLocalVpButterflyTfs());
+  const liveVpTfTuple = useMemo(
+    () => cloudPrefs?.vpButterflyTfs ? sanitizeVpButterflyTfTuple(cloudPrefs.vpButterflyTfs) : localVpTfTuple,
+    [cloudPrefs, localVpTfTuple],
+  );
+  const sharedVpTimeframe = liveVpTfTuple.find((tf) => tf !== null) ?? DEFAULT_BUTTERFLY_SETTINGS.vpTimeframe;
   useEffect(() => {
     try { localStorage.setItem(BUTTERFLY_SETTINGS_KEY, JSON.stringify(cloudSettings)); } catch { /* storage can be unavailable */ }
   }, [cloudSettings]);
@@ -900,25 +944,38 @@ export function GexProfileChart({
       ...current,
       [String(index)]: { ...DEFAULT_BUTTERFLY_SETTINGS, ...current[String(index)], ...patch },
     }));
+    if (patch.vpTimeframe) {
+      const next = [patch.vpTimeframe, patch.vpTimeframe, patch.vpTimeframe] as [VpButterflyTimeframe, VpButterflyTimeframe, VpButterflyTimeframe];
+      writeLocalVpButterflyTfs(next);
+      setLocalVpTfTuple(next);
+      onCloudPrefsChange?.({ vpButterflyTfs: next });
+    }
   };
 
   const [localMarketFeedClouds, setLocalMarketFeedClouds] = useState<ButterflyCloudId[]>(() => {
     const saved = sanitizeButterflyCloudList(cloudPrefs?.marketFeedButterflyClouds, 10);
     return saved ?? readLocalMarketFeedButterflyClouds() ?? DEFAULT_MARKET_FEED_BUTTERFLY_CLOUDS;
   });
+  const [localCloudListEdited, setLocalCloudListEdited] = useState(false);
+  useEffect(() => {
+    const saved = sanitizeButterflyCloudList(cloudPrefs?.marketFeedButterflyClouds, 10);
+    if (saved) {
+      setLocalMarketFeedClouds(saved);
+      setLocalCloudListEdited(false);
+    }
+  }, [cloudPrefs?.marketFeedButterflyClouds]);
   const activeCloudIds: ButterflyCloudId[] = maxClouds > 3
-    ? sanitizeButterflyCloudList(cloudPrefs?.marketFeedButterflyClouds, maxClouds) ?? localMarketFeedClouds.slice(0, maxClouds)
+    ? (localCloudListEdited ? localMarketFeedClouds : sanitizeButterflyCloudList(cloudPrefs?.marketFeedButterflyClouds, maxClouds) ?? localMarketFeedClouds).slice(0, maxClouds)
     : getActiveCloudIds(activePair);
-  const requestedVpTimeframes = [...new Set(activeCloudIds.flatMap((slot, index) => {
-    if (slot !== 'volume_delta') return [];
-    const timeframe = cloudSettings[String(index)]?.vpTimeframe;
-    return [timeframe && ['1H', '4H', '1D', '1W'].includes(timeframe) ? timeframe : '1D'];
-  }))];
-  const requestedVpTimeframesKey = requestedVpTimeframes.join(',');
+  const requestedVpTimeframes = activeCloudIds.some((slot) => slot === 'volume_delta') ? [sharedVpTimeframe] : [];
+  const requestedVpTimeframesKey = requestedVpTimeframes.map(timeframeKey).join(',');
 
   useEffect(() => {
     const timeframes = requestedVpTimeframesKey
-      ? requestedVpTimeframesKey.split(',') as ButterflyVolumeTimeframe[]
+      ? requestedVpTimeframesKey.split(',').map((key) => {
+          const [unit, value] = key.split(':');
+          return normalizeSavedButterflyTimeframe({ unit, value: Number(value) });
+        })
       : [];
     if (!timeframes.length) {
       setVpCandlesByTimeframe({});
@@ -927,17 +984,18 @@ export function GexProfileChart({
     const controller = new AbortController();
     const load = async () => {
       const entries = await Promise.all(timeframes.map(async (lookback) => {
-        const request = VP_CANDLE_REQUESTS[lookback];
+        const key = timeframeKey(lookback);
+        const request = candleRequestFor(lookback);
         try {
           const response = await fetch(
             `/api/orderflow/candles?symbol=${encodeURIComponent(marketSymbol)}&timeframe=${request.timeframe}&limit=${request.limit}`,
             { signal: controller.signal },
           );
-          if (!response.ok) return [lookback, []] as const;
+          if (!response.ok) return [key, []] as const;
           const payload = await response.json() as { candles?: OrderflowCandle[] };
-          return [lookback, Array.isArray(payload.candles) ? payload.candles : []] as const;
+          return [key, Array.isArray(payload.candles) ? payload.candles : []] as const;
         } catch {
-          return [lookback, []] as const;
+          return [key, []] as const;
         }
       }));
       if (!controller.signal.aborted) setVpCandlesByTimeframe(Object.fromEntries(entries));
@@ -955,6 +1013,7 @@ export function GexProfileChart({
   const handleCloudListChange = (next: ButterflyCloudId[]) => {
     const limited = next.filter(isButterflyCloudId).slice(0, Math.min(10, maxClouds));
     setLocalMarketFeedClouds(limited);
+    setLocalCloudListEdited(true);
     writeLocalMarketFeedButterflyClouds(limited);
     onCloudPrefsChange?.({ marketFeedButterflyClouds: limited });
   };
@@ -978,8 +1037,8 @@ export function GexProfileChart({
     const meta = getButterflyCloudMeta(slotId);
     const feed = meta.feed === 'daily' ? resolvedStatic : resolvedDelayed;
     if (slotId === 'volume_delta' || meta.metric === 'vp_delta') {
-      const timeframe = ['1H', '4H', '1D', '1W'].includes(settings.vpTimeframe) ? settings.vpTimeframe : '1D';
-      return buildVolumeDeltaButterflyItems(feed, rowCount, nqSpot, chain, vpCandlesByTimeframe[timeframe] || []);
+      const timeframe = sharedVpTimeframe;
+      return buildVolumeDeltaButterflyItems(feed, rowCount, nqSpot, chain, vpCandlesByTimeframe[timeframeKey(timeframe)] || []);
     }
     if (slotId === 'iv_walls') {
       return buildIvWallButterflyItems(feed, rowCount, nqSpot, chain);
@@ -1036,9 +1095,10 @@ export function GexProfileChart({
         </div>
       </div>
 
-      {/* Butterfly Clouds: all 3 selected clouds tightly grouped side-by-side */}
+      {/* Greek butterfly clouds: controls remain visible so cloud slots can always be edited. */}
       {maxClouds > 3 && (
         <div className="border-b border-[var(--dc-border)] bg-surface-2 px-3 py-3">
+          <div className="mb-2 flex items-center justify-between gap-2"><span className="text-[10px] font-semibold uppercase tracking-wider text-slate-300">Greek butterfly clouds</span><span className="text-[9px] text-slate-500">Add with Empty · remove with ×</span></div>
           <ButterflyCloudListManagerInline value={activeCloudIds} onChange={handleCloudListChange} max={maxClouds} />
         </div>
       )}
@@ -1075,8 +1135,8 @@ export function GexProfileChart({
                   callLabel={isVp ? 'Buy volume' : slot === 'iv_walls' ? 'Call IV' : meta.metric === 'gex' ? 'Call Γ' : meta.metric === 'dex' ? 'Call Δ' : meta.metric === 'vex' ? 'Call Vanna' : 'Call Charm'}
                   netLabel={isVp ? 'Net Δ' : slot === 'iv_walls' ? 'IV Skew' : meta.metric === 'gex' ? 'Net Γ' : meta.metric === 'dex' ? 'Net Δ' : meta.metric === 'vex' ? 'Net Vanna' : 'Net Charm'}
                   items={items}
-                  settings={settings}
-                  vpHasCandleData={slot === 'volume_delta' && (vpCandlesByTimeframe[settings.vpTimeframe] || []).length > 0}
+                  settings={slot === 'volume_delta' ? { ...settings, vpTimeframe: sharedVpTimeframe } : settings}
+                  vpHasCandleData={slot === 'volume_delta' && (vpCandlesByTimeframe[timeframeKey(sharedVpTimeframe)] || []).length > 0}
                   onSettingsChange={(patch) => updateCloudSettings(index, patch)}
                   onRemove={
                     maxClouds > 3
