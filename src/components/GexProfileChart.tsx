@@ -191,7 +191,7 @@ function ExposureButterflyPanel({
 
   const toPct = (v: number) => Math.max(1.5, Math.min(48, (Math.abs(v) / maxAbs) * 48));
   const rowHeight = cloudId === 'iv_walls' ? Math.max(settings.rowHeight, 18) : settings.rowHeight;
-  const barHeight = cloudId === 'iv_walls' ? 9 : 6;
+  const barHeight = cloudId === 'iv_walls' ? 9 : Math.min(4, Math.max(2, rowHeight * 0.32));
   const ivBaselinePct = cloudId === 'iv_walls' ? items.find((item) => item.ivBaselinePct !== undefined)?.ivBaselinePct : undefined;
 
   const onRowMove = (item: ButterflyRowItem, e: MouseEvent<HTMLDivElement>) => {
@@ -360,6 +360,8 @@ function ExposureButterflyPanel({
             const isIvWalls = cloudId === 'iv_walls';
             const putW = settings.showPuts && it.putVal !== null && Math.abs(it.putVal) > minDrawVal ? toPct(it.putVal) : 0;
             const callW = settings.showCalls && it.callVal !== null && Math.abs(it.callVal) > minDrawVal ? toPct(it.callVal) : 0;
+            const putNegative = isIvWalls || (it.putVal ?? 0) < 0;
+            const callNegative = !isIvWalls && (it.callVal ?? 0) < 0;
             const netW = settings.showNet && Math.abs(it.netVal) > minDrawVal ? toPct(it.netVal) : 0;
             const netNeg = it.netVal < 0;
 
@@ -390,11 +392,11 @@ function ExposureButterflyPanel({
                 {/* Put wing (left of zero) */}
                 {putW > 0 && (
                   <div
-                    className="absolute z-10 rounded-l-[2px] shadow-sm"
+                    className={`absolute z-10 shadow-sm ${putNegative ? 'rounded-l-[2px]' : 'rounded-r-[2px]'}`}
                     style={{
                       height: barHeight,
-                      top: '35%',
-                      right: '50%',
+                      top: '12%',
+                      ...(putNegative ? { right: '50%' } : { left: '50%' }),
                       width: `${putW}%`,
                       backgroundColor: settings.putColor,
                       opacity: isHov ? 1 : settings.opacity / 100,
@@ -405,11 +407,11 @@ function ExposureButterflyPanel({
                 {/* Call wing (RIGHT of zero — thin and long) */}
                 {callW > 0 && (
                   <div
-                    className="absolute z-10 rounded-r-[2px] shadow-sm"
+                    className={`absolute z-10 shadow-sm ${callNegative ? 'rounded-l-[2px]' : 'rounded-r-[2px]'}`}
                     style={{
                       height: barHeight,
-                      top: '35%',
-                      left: '50%',
+                      top: '46%',
+                      ...(callNegative ? { right: '50%' } : { left: '50%' }),
                       width: `${callW}%`,
                       backgroundColor: settings.callColor,
                       opacity: isHov ? 1 : settings.opacity / 100,
@@ -1069,9 +1071,9 @@ export function GexProfileChart({
                   key={`${slot}-${idx}`}
                   cloudId={slot}
                   symbolLabel={symbolLabel}
-                  putLabel={isVp ? 'Put Vol/OI' : slot === 'iv_walls' ? 'Put IV' : meta.metric === 'gex' ? 'Put γ' : '- Δ'}
-                  callLabel={isVp ? 'Call Vol/OI' : slot === 'iv_walls' ? 'Call IV' : meta.metric === 'gex' ? 'Call γ' : '+ Δ'}
-                  netLabel={isVp ? 'Net' : slot === 'iv_walls' ? 'IV Skew' : meta.metric === 'gex' ? 'Net γ' : 'Net Δ'}
+                  putLabel={isVp ? 'Sell volume' : slot === 'iv_walls' ? 'Put IV' : meta.metric === 'gex' ? 'Put Γ' : meta.metric === 'dex' ? 'Put Δ' : meta.metric === 'vex' ? 'Put Vanna' : 'Put Charm'}
+                  callLabel={isVp ? 'Buy volume' : slot === 'iv_walls' ? 'Call IV' : meta.metric === 'gex' ? 'Call Γ' : meta.metric === 'dex' ? 'Call Δ' : meta.metric === 'vex' ? 'Call Vanna' : 'Call Charm'}
+                  netLabel={isVp ? 'Net Δ' : slot === 'iv_walls' ? 'IV Skew' : meta.metric === 'gex' ? 'Net Γ' : meta.metric === 'dex' ? 'Net Δ' : meta.metric === 'vex' ? 'Net Vanna' : 'Net Charm'}
                   items={items}
                   settings={settings}
                   vpHasCandleData={slot === 'volume_delta' && (vpCandlesByTimeframe[settings.vpTimeframe] || []).length > 0}
