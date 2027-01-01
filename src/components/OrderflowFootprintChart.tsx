@@ -1095,8 +1095,7 @@ export function OrderflowFootprintChart({
   );
   const handleVpButterflyTfSelect = useCallback(
     (slot: 0 | 1 | 2, tf: VpButterflyTimeframe) => {
-      const next: VpButterflyTfTuple = [vpButterflyTfs[0], vpButterflyTfs[1], vpButterflyTfs[2]];
-      next[slot] = tf;
+      const next: VpButterflyTfTuple = [tf, tf, tf];
       setLocalVpButterflyTfs(next);
       writeLocalVpButterflyTfs(next);
       onCloudPrefsChangeRef.current?.({ vpButterflyTfs: next });
