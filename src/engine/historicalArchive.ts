@@ -2143,9 +2143,9 @@ export async function buildHistoricalGexTimeline(spec: MarketSpec, days = 365): 
         vxn: lastVault.vxn_proxy || 0,
         vvix: 0,
         rv20: rvMap.get(vDate) || 0,
-        iv_pct: lastVault.vxn_proxy > 0 ? lastVault.vxn_proxy : null,
+        iv_pct: (lastVault.vxn_proxy ?? 0) > 0 ? lastVault.vxn_proxy ?? null : null,
         iv_source:
-          lastVault.vxn_proxy > 0
+          (lastVault.vxn_proxy ?? 0) > 0
             ? spec.id === 'BTC'
               ? 'Archived Deribit IV'
               : 'Archived options IV'
