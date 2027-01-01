@@ -347,17 +347,6 @@ export function ButterflyCloudSelectorInline({
       <div className="flex items-center justify-end gap-1.5">
         <button
           type="button"
-          onClick={() => {
-            const first = safeValue[0] === 'iv_walls' ? '15m_gex' : safeValue[0];
-            const second = safeValue[1] === 'iv_walls' ? '15m_dex' : safeValue[1];
-            onChange([first, second, 'iv_walls']);
-          }}
-          className="px-1.5 py-0.5 rounded border border-violet-500/60 bg-violet-500/10 text-[9.5px] font-mono text-violet-200 hover:bg-violet-500/20"
-        >
-          Show IV Walls
-        </button>
-        <button
-          type="button"
           onClick={() => onChange(['none', 'none', 'none'])}
           className="px-1.5 py-0.5 rounded border border-line bg-surface-2 text-[9.5px] font-mono text-slate-400 hover:text-slate-100 hover:border-slate-500 transition-colors"
         >
