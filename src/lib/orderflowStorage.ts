@@ -188,14 +188,14 @@ export function mergeCandleSeries(
         trustIncomingFootprint && norm.isExactFootprint && !prev.isExactFootprint
           ? norm.v
           : Math.max(norm.v, prev.v);
-      const liveOpen = Number.isFinite(prev.o) && prev.o > 0 ? prev.o : norm.o;
-      const liveClose = Number.isFinite(norm.c) && norm.c > 0 ? norm.c : prev.c;
+      // The server response is authoritative for live OHLC. Unioning an old
+      // cached high/low can preserve a stale spike and draw a false hammer.
+      const liveOpen = norm.o;
+      const liveClose = norm.c;
       map.set(st, {
         ...norm,
-        o: liveOpen,
-        h: Math.max(norm.h, prev.h, liveOpen, liveClose),
-        l: Math.min(norm.l, prev.l, liveOpen, liveClose),
-        c: liveClose,
+        h: Math.max(norm.h, liveOpen, liveClose),
+        l: Math.min(norm.l, liveOpen, liveClose),
         v: mergedV,
         n: Math.max(norm.n || 0, prev.n || 0),
         delta: trustIncomingFootprint ? norm.delta : prev.delta,
