@@ -84,7 +84,7 @@ async function fetchHour(instrument: string, hourMs: number): Promise<JsonItemTi
   return ticks;
 }
 
-/** Downloads every tick between two times, six hourly files at a time. */
+/** Downloads every tick between two times, three hourly files at a time. */
 export async function fetchDukascopyTicks(instrument: string, from: Date, to: Date): Promise<JsonItemTick[]> {
   const hours: number[] = [];
   const end = Math.min(to.getTime(), Date.now());
