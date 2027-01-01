@@ -436,14 +436,14 @@ export function ButterflyCloudListManagerInline({
         )}
       </div>
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[10px] font-mono text-slate-500">{value.length} / {max} clouds</span>
+        <span className="text-[10px] font-mono text-slate-500">Visible clouds · {value.length} / {max}</span>
         <button
           type="button"
           onClick={addCloud}
           disabled={value.length >= max}
           className="inline-flex items-center gap-1 rounded border border-violet-500/60 bg-violet-500/10 px-2.5 py-1 text-[10px] font-semibold text-violet-200 hover:bg-violet-500/20 disabled:cursor-not-allowed disabled:opacity-40"
         >
-          <Plus className="h-3 w-3" /> Add butterfly
+          <Plus className="h-3 w-3" /> Add cloud
         </button>
       </div>
     </div>
