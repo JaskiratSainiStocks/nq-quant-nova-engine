@@ -198,7 +198,7 @@ export function HistoricalGexPanel({
       const hi = pt.upper_1sd > 0 ? pt.upper_1sd : pt.spot;
       minSpot = Math.min(minSpot, lo, pt.spot);
       maxSpot = Math.max(maxSpot, hi, pt.spot);
-      maxVol = Math.max(maxVol, pt.iv_pct ?? 0, pt.rv20);
+      maxVol = Math.max(maxVol, pt.iv_pct ?? 0, pt.rv30);
     }
     const sPad = Math.max((maxSpot - minSpot) * 0.06, 1e-4);
     minSpot -= sPad;
@@ -276,7 +276,7 @@ export function HistoricalGexPanel({
     ctx.beginPath();
     let rvStarted = false;
     for (let i = 0; i < points.length; i++) {
-      const rv = points[i].rv20;
+      const rv = points[i].rv30;
       if (rv <= 0) {
         rvStarted = false;
         continue;
@@ -376,7 +376,7 @@ export function HistoricalGexPanel({
       ctx.fillText(lbl, Math.max(padL + 28, Math.min(width - padR - 28, x)), padT + plotH + 6);
     }
 
-    // IV minus RV20 regime ribbon. Missing IV stays gray; never substitute RV for IV.
+    // IV minus RV30 regime ribbon. Missing IV stays gray; never substitute RV for IV.
     const ribbonY = height - 14;
     const ribbonH = 8;
     const slotW = plotW / Math.max(points.length - 1, 1);
@@ -384,7 +384,7 @@ export function HistoricalGexPanel({
     ctx.fillRect(padL, ribbonY, plotW, ribbonH);
     for (let i = 0; i < points.length; i++) {
       const pt = points[i];
-      const spread = pt.iv_pct !== null && pt.rv20 > 0 ? pt.iv_pct - pt.rv20 : null;
+      const spread = pt.iv_pct !== null && pt.rv30 > 0 ? pt.iv_pct - pt.rv30 : null;
       ctx.fillStyle =
         spread === null ? (isDark ? '#3B3B46' : '#9CA3AF') :
         spread > 1 ? '#A855F7' :
@@ -395,7 +395,7 @@ export function HistoricalGexPanel({
     ctx.fillStyle = textMuted;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'bottom';
-    ctx.fillText('IV − RV20 REGIME', padL, ribbonY - 3);
+    ctx.fillText('IV − RV30 REGIME', padL, ribbonY - 3);
   }, [points, canvasW, hoverIdx, activeReplay, loading]);
 
   const handleCanvasMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
@@ -491,8 +491,8 @@ export function HistoricalGexPanel({
                 {activePoint.vxn > 0 ? ` · ${symbol === 'NQ' ? 'VXN' : 'IV'} ${activePoint.vxn.toFixed(2)}` : ''}
                 {activePoint.vvix > 0 ? ` · VVIX ${activePoint.vvix.toFixed(1)}` : ''}
               </span>
-              <span className={activePoint.iv_pct !== null && activePoint.rv20 > 0 && activePoint.iv_pct - activePoint.rv20 > 1 ? 'text-purple-400 font-semibold' : activePoint.iv_pct !== null && activePoint.rv20 > 0 && activePoint.iv_pct - activePoint.rv20 < -1 ? 'text-slate-200 font-semibold' : 'text-slate-500 dark:text-slate-400'}>
-                IV − RV20 {fmtVolSpread(activePoint.iv_pct, activePoint.rv20)}
+              <span className={activePoint.iv_pct !== null && activePoint.rv30 > 0 && activePoint.iv_pct - activePoint.rv30 > 1 ? 'text-purple-400 font-semibold' : activePoint.iv_pct !== null && activePoint.rv30 > 0 && activePoint.iv_pct - activePoint.rv30 < -1 ? 'text-slate-200 font-semibold' : 'text-slate-500 dark:text-slate-400'}>
+                IV − RV30 {fmtVolSpread(activePoint.iv_pct, activePoint.rv30)}
               </span>
               <span className="text-slate-500 dark:text-slate-400">
                 {activePoint.iv_source ? `IV source: ${activePoint.iv_source}` : 'IV source unavailable'}
@@ -550,7 +550,7 @@ export function HistoricalGexPanel({
         ) : (
           <div className="flex flex-wrap items-center justify-between gap-3 w-full text-slate-500 dark:text-slate-400">
             <span>
-              Purple: IV · White dashed: RV20 · Ribbon: purple = IV &gt; RV20 by 1+ pt, white = IV &lt; RV20 by 1+ pt, dark = near parity, gray = IV unavailable · IV−RV is context, not a forecast
+              Purple: IV · White dashed: RV30 · Ribbon: purple = IV &gt; RV30 by 1+ pt, white = IV &lt; RV30 by 1+ pt, dark = near parity, gray = IV unavailable · IV−RV is context, not a forecast
             </span>
             <span>Click any date on timeline or Jump {getTimezoneSuffix(timezone)} to time-travel</span>
           </div>
