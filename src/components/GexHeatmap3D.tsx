@@ -249,9 +249,9 @@ export function GexHeatmap3D({
   const dataRef = useRef({
     surface: effectiveSurface,
     nqSpot,
-    callWallNq,
-    putWallNq,
-    gammaFlipNq,
+    callWallNq: selectedMetric === 'gamma' ? callWallNq : null,
+    putWallNq: selectedMetric === 'gamma' ? putWallNq : null,
+    gammaFlipNq: selectedMetric === 'gamma' ? gammaFlipNq : null,
     heightBoost,
     sharpness,
     priceTrail: effectiveTrail,
@@ -260,9 +260,9 @@ export function GexHeatmap3D({
   dataRef.current = {
     surface: effectiveSurface,
     nqSpot,
-    callWallNq,
-    putWallNq,
-    gammaFlipNq,
+    callWallNq: selectedMetric === 'gamma' ? callWallNq : null,
+    putWallNq: selectedMetric === 'gamma' ? putWallNq : null,
+    gammaFlipNq: selectedMetric === 'gamma' ? gammaFlipNq : null,
     heightBoost,
     sharpness,
     priceTrail: effectiveTrail,
@@ -1018,7 +1018,10 @@ export function GexHeatmap3D({
           aheadGexUsd: aheadAvgGex,
           aheadTargetPrice,
           direction,
-          label: aheadAvgGex >= 0 ? '+GEX Resistance / Pinning Ahead' : '-GEX Acceleration Pocket Ahead',
+          label:
+            aheadAvgGex >= 0
+              ? `+${activeMetricMeta.display} positive exposure ahead`
+              : `-${activeMetricMeta.display} negative exposure ahead`
         };
         sceneRefs.current.aheadInfo = aheadInfo;
         setAheadSummary(aheadInfo);
@@ -1570,9 +1573,9 @@ export function GexHeatmap3D({
                 In Front ({hoveredSpot.aheadTargetPrice.toFixed(1)}): {fmtUsdMillions(hoveredSpot.aheadGexUsd)} ({hoveredSpot.aheadLabel})
               </div>
               <div className="text-slate-400 text-[11px]">
-                {callWallNq ? `Call Wall ${callWallNq.toFixed(1)} (${(callWallNq - hoveredSpot.price >= 0 ? '+' : '') + (callWallNq - hoveredSpot.price).toFixed(1)})` : ''}
-                {gammaFlipNq ? ` · Flip ${gammaFlipNq.toFixed(1)}` : ''}
-                {putWallNq ? ` · Put Wall ${putWallNq.toFixed(1)}` : ''}
+                {selectedMetric === 'gamma' && callWallNq ? `Call Wall ${callWallNq.toFixed(1)} (${(callWallNq - hoveredSpot.price >= 0 ? '+' : '') + (callWallNq - hoveredSpot.price).toFixed(1)})` : ''}
+                {selectedMetric === 'gamma' && gammaFlipNq ? ` · Flip ${gammaFlipNq.toFixed(1)}` : ''}
+                {selectedMetric === 'gamma' && putWallNq ? ` · Put Wall ${putWallNq.toFixed(1)}` : ''}
               </div>
             </div>
           ) : hoveredPoint ? (
