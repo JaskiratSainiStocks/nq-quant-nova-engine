@@ -1108,7 +1108,7 @@ export function OrderflowFootprintChart({
     cloudId: ButterflyCloudId;
     strikeKey: number;
     label: string;
-    metric: 'gex' | 'dex' | 'iv' | 'vp_delta';
+    metric: 'gex' | 'dex' | 'vex' | 'cex' | 'iv' | 'vp_delta';
     strike: number;
     nqStrike: number;
     putVal: number | null;
