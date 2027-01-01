@@ -311,10 +311,10 @@ export function GreeksWorkspace({
           <div className="lg:col-span-7 flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-1.5">
               {[
-                { label: '3D Maps', active: show3dHeatmap, toggle: () => setShow3dHeatmap((v) => !v) },
-                { label: 'Exposure Profiles', active: showGreekProfile, toggle: () => setShowGreekProfile((v) => !v) },
-                { label: 'Cross-Proxy Basis', active: showBasisTracker, toggle: () => setShowBasisTracker((v) => !v) },
-                { label: 'History & Volatility', active: showHistGex, toggle: () => setShowHistGex((v) => !v) },
+                { label: '3D Greek Map', active: show3dHeatmap, toggle: () => setShow3dHeatmap((v) => !v) },
+                { label: 'Butterfly Profiles', active: showGreekProfile, toggle: () => setShowGreekProfile((v) => !v) },
+                { label: 'Cross-Market Basis', active: showBasisTracker, toggle: () => setShowBasisTracker((v) => !v) },
+                { label: 'Greek History & Volatility', active: showHistGex, toggle: () => setShowHistGex((v) => !v) },
                 { label: 'Volatility Correlation', active: showVixCorr, toggle: () => setShowVixCorr((v) => !v) },
                 { label: 'Options Chain', active: showChain, toggle: () => setShowChain((v) => !v) },
               ].map((m) => (
