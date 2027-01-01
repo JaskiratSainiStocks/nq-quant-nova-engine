@@ -67,6 +67,7 @@ export const DUKASCOPY_MARKET_MAP: Record<string, DukascopyInstrumentSpec> = {
 const SAFE_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_DAYS_PER_IMPORT = 31;
 const dayFileInFlight = createFlightMap<Promise<DukascopyDayBundle | null>>();
+const lastFailureWarningBySymbol = new Map<string, number>();
 
 interface DukascopyDayBundle {
   date: string;
@@ -403,10 +404,15 @@ export async function fetchDukascopyDay(
       }
       return bundle;
     } catch (err) {
-      console.warn(
-        `[Dukascopy] Failed ${spec.symbol} (${spec.instrument}) ${dateStr}:`,
-        err instanceof Error ? err.message : err,
-      );
+      const nowMs = Date.now();
+      const lastWarnMs = lastFailureWarningBySymbol.get(spec.symbol) || 0;
+      if (nowMs - lastWarnMs >= 60_000) {
+        console.warn(
+          `[Dukascopy] Temporarily unavailable for ${spec.symbol}; pausing requests:`,
+          err instanceof Error ? err.message : err,
+        );
+        lastFailureWarningBySymbol.set(spec.symbol, nowMs);
+      }
       return null;
     } finally {
       dayFileInFlight.delete(lockKey);
