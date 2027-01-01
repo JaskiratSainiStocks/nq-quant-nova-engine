@@ -84,6 +84,9 @@ interface ButterflyRowItem {
   isCw: boolean;
   isPw: boolean;
   isFlip: boolean;
+  putIvPct?: number | null;
+  callIvPct?: number | null;
+  ivBaselinePct?: number;
 }
 
 interface ButterflyIndicatorSettings {
@@ -131,6 +134,7 @@ interface ButterflyPanelProps {
   items: ButterflyRowItem[];
   settings: ButterflyIndicatorSettings;
   onSettingsChange: (patch: Partial<ButterflyIndicatorSettings>) => void;
+  onRemove?: () => void;
 }
 
 function ExposureButterflyPanel({
@@ -142,6 +146,7 @@ function ExposureButterflyPanel({
   items,
   settings,
   onSettingsChange,
+  onRemove,
 }: ButterflyPanelProps) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [hovered, setHovered] = useState<{ item: ButterflyRowItem; x: number; y: number } | null>(null);
@@ -162,7 +167,10 @@ function ExposureButterflyPanel({
     return m * 1.02;
   }, [items]);
 
-  const toPct = (v: number) => Math.max(0, Math.min(49.5, (Math.abs(v) / maxAbs) * 49.5));
+  const toPct = (v: number) => Math.max(0, Math.min(48, (Math.abs(v) / maxAbs) * 48));
+  const rowHeight = cloudId === 'iv_walls' ? Math.max(settings.rowHeight, 18) : settings.rowHeight;
+  const barHeight = cloudId === 'iv_walls' ? 9 : 6;
+  const ivBaselinePct = cloudId === 'iv_walls' ? items.find((item) => item.ivBaselinePct !== undefined)?.ivBaselinePct : undefined;
 
   const onRowMove = (item: ButterflyRowItem, e: MouseEvent<HTMLDivElement>) => {
     setHovered({ item, x: e.clientX, y: e.clientY });
@@ -175,14 +183,27 @@ function ExposureButterflyPanel({
         <span className="text-[11px] font-semibold tracking-tight text-slate-100 truncate">
           {meta.label} — {symbolLabel}
         </span>
-        <button
-          type="button"
-          onClick={() => setSettingsOpen((open) => !open)}
-          aria-expanded={settingsOpen}
-          className="rounded border border-[var(--dc-border)] bg-surface-1 px-1.5 py-1 text-[9px] font-semibold text-slate-300 hover:border-violet-400 hover:text-violet-100"
-        >
-          {settingsOpen ? 'Done' : 'Customize'}
-        </button>
+        <div className="flex shrink-0 items-center gap-1">
+          <button
+            type="button"
+            onClick={() => setSettingsOpen((open) => !open)}
+            aria-expanded={settingsOpen}
+            className="rounded border border-[var(--dc-border)] bg-surface-1 px-1.5 py-1 text-[9px] font-semibold text-slate-300 hover:border-violet-400 hover:text-violet-100"
+          >
+            {settingsOpen ? 'Done' : 'Customize'}
+          </button>
+          {onRemove && (
+            <button
+              type="button"
+              onClick={onRemove}
+              aria-label={`Remove ${meta.label} cloud`}
+              title="Remove cloud"
+              className="rounded border border-[var(--dc-border)] bg-surface-1 px-1.5 py-1 text-[9px] font-semibold text-slate-400 hover:border-rose-400/60 hover:text-rose-300"
+            >
+              Remove
+            </button>
+          )}
+        </div>
         <div className="flex items-center gap-2 text-[9px] text-slate-300 whitespace-nowrap">
           {settings.showPuts && hasSplitLegs && (
             <span className="inline-flex items-center gap-1">
@@ -266,12 +287,19 @@ function ExposureButterflyPanel({
         </div>
       )}
 
-      {/* Pure zero-text butterfly cloud plot */}
+      {/* Scaled butterfly cloud plot */}
       <div
-        className="px-1.5 pb-2 pt-1"
+        className="px-2 pb-2 pt-1"
         onMouseLeave={() => setHovered(null)}
       >
-        <div className="relative max-h-[540px] overflow-y-auto">
+        {cloudId === 'iv_walls' && items.length > 0 && (
+          <div className="mb-1 flex items-center justify-between gap-2 px-1 text-[9px] font-mono text-slate-400">
+            <span>LOWER THAN ATM</span>
+            <span className="text-slate-200">ATM {ivBaselinePct?.toFixed(1) ?? '—'}%</span>
+            <span>HIGHER THAN ATM</span>
+          </div>
+        )}
+        <div className="relative max-h-[660px] overflow-y-auto">
           {/* Thin center zero spine */}
           <div
             className="absolute top-0 bottom-0 w-px bg-slate-500/45 pointer-events-none z-10"
@@ -286,8 +314,9 @@ function ExposureButterflyPanel({
           ) : items.map((it) => {
             const isHov = hovered?.item.key === it.key;
             const minDrawVal = maxAbs * 0.001;
-            const putW = settings.showPuts && it.putVal !== null && it.putVal < -minDrawVal ? toPct(it.putVal) : 0;
-            const callW = settings.showCalls && it.callVal !== null && it.callVal > minDrawVal ? toPct(it.callVal) : 0;
+            const isIvWalls = cloudId === 'iv_walls';
+            const putW = settings.showPuts && it.putVal !== null && (isIvWalls ? Math.abs(it.putVal) > minDrawVal : it.putVal < -minDrawVal) ? toPct(it.putVal) : 0;
+            const callW = settings.showCalls && it.callVal !== null && (isIvWalls ? Math.abs(it.callVal) > minDrawVal : it.callVal > minDrawVal) ? toPct(it.callVal) : 0;
             const netW = settings.showNet && Math.abs(it.netVal) > minDrawVal ? toPct(it.netVal) : 0;
             const netNeg = it.netVal < 0;
 
@@ -296,14 +325,15 @@ function ExposureButterflyPanel({
                 key={it.key}
                 onMouseEnter={(e) => onRowMove(it, e)}
                 onMouseMove={(e) => onRowMove(it, e)}
-                className={`relative w-full flex items-center cursor-crosshair transition-colors ${isHov ? 'bg-white/[0.10]' : it.isSpot ? 'bg-white/[0.08]' : ''}`}
-                style={{ height: settings.rowHeight }}
+                className={`relative w-full flex items-center cursor-crosshair transition-colors border-b border-white/[0.035] ${isHov ? 'bg-white/[0.10]' : it.isSpot ? 'bg-white/[0.08]' : ''}`}
+                style={{ height: rowHeight }}
               >
                 {/* Put wing (LEFT of 0, purple — thin & long) */}
                 {putW > 0 && (
                   <div
-                    className="absolute h-[5.5px] rounded-l-[1px]"
+                    className="absolute rounded-l-[2px] shadow-sm"
                     style={{
+                      height: barHeight,
                       right: '50%',
                       width: `${putW}%`,
                       backgroundColor: settings.putColor,
@@ -315,8 +345,9 @@ function ExposureButterflyPanel({
                 {/* Call wing (RIGHT of zero — thin and long) */}
                 {callW > 0 && (
                   <div
-                    className="absolute h-[5.5px] rounded-r-[1px]"
+                    className="absolute rounded-r-[2px] shadow-sm"
                     style={{
+                      height: barHeight,
                       left: '50%',
                       width: `${callW}%`,
                       backgroundColor: settings.callColor,
@@ -328,8 +359,9 @@ function ExposureButterflyPanel({
                 {/* Net overlay bar, centered on zero */}
                 {netW > 0 && (
                   <div
-                    className={`absolute h-[5.5px] ${netNeg ? 'rounded-l-[1px]' : 'rounded-r-[1px]'}`}
+                    className={`absolute ${netNeg ? 'rounded-l-[1px]' : 'rounded-r-[1px]'}`}
                     style={{
+                      height: barHeight,
                       ...(netNeg ? { right: '50%' } : { left: '50%' }),
                       width: `${netW}%`,
                       backgroundColor: settings.netColor,
@@ -367,18 +399,18 @@ function ExposureButterflyPanel({
             {settings.showPuts && hovered.item.putVal !== null && (
               <div className="flex justify-between gap-3">
                 <span style={{ color: settings.putColor }}>{putLabel}</span>
-                <span className="text-slate-100">{cloudId === 'iv_walls' ? `${Math.abs(hovered.item.putVal).toFixed(1)}%` : formatSignedCompact(hovered.item.putVal)}</span>
+                <span className="text-slate-100">{cloudId === 'iv_walls' ? `${hovered.item.putIvPct?.toFixed(1) ?? '—'}%` : formatSignedCompact(hovered.item.putVal)}</span>
               </div>
             )}
             {settings.showCalls && hovered.item.callVal !== null && (
               <div className="flex justify-between gap-3">
                 <span style={{ color: settings.callColor }}>{callLabel}</span>
-                <span className="text-slate-100">{cloudId === 'iv_walls' ? `${hovered.item.callVal.toFixed(1)}%` : formatSignedCompact(hovered.item.callVal)}</span>
+                <span className="text-slate-100">{cloudId === 'iv_walls' ? `${hovered.item.callIvPct?.toFixed(1) ?? '—'}%` : formatSignedCompact(hovered.item.callVal)}</span>
               </div>
             )}
             {settings.showNet && <div className="flex justify-between gap-3">
               <span style={{ color: settings.netColor }}>{netLabel}</span>
-              <span className="text-slate-100 font-semibold">{cloudId === 'iv_walls' ? `${hovered.item.netVal > 0 ? '+' : ''}${hovered.item.netVal.toFixed(1)} pp` : formatSignedCompact(hovered.item.netVal)}</span>
+              <span className="text-slate-100 font-semibold">{cloudId === 'iv_walls' ? `${hovered.item.netVal > 0 ? '+' : ''}${hovered.item.netVal.toFixed(2)} pp` : formatSignedCompact(hovered.item.netVal)}</span>
             </div>}
             <div className="flex justify-between gap-3 pt-1 mt-1 border-t border-slate-800 text-slate-400">
               <span>OI C:{hovered.item.callOi.toLocaleString()} P:{hovered.item.putOi.toLocaleString()}</span>
@@ -610,6 +642,15 @@ function buildIvWallButterflyItems(
     );
     spotRowKey = `${nearest.strike}-${nearest.nq_strike}`;
   }
+  const atmRow = ordered.find((row) => `${row.strike}-${row.nq_strike}` === spotRowKey) || ordered[0];
+  const atmQuotes = ivByStrike.get(Math.round(atmRow.strike * 100))!;
+  const atmValues = [
+    atmQuotes.callWeight > 0 ? atmQuotes.callSum / atmQuotes.callWeight : null,
+    atmQuotes.putWeight > 0 ? atmQuotes.putSum / atmQuotes.putWeight : null,
+  ].filter((value): value is number => value !== null);
+  const ivBaselinePct = atmValues.length
+    ? atmValues.reduce((sum, value) => sum + value, 0) / atmValues.length
+    : 0;
 
   const items = ordered.map((row) => {
     const key = `${row.strike}-${row.nq_strike}`;
@@ -620,9 +661,12 @@ function buildIvWallButterflyItems(
       key,
       strike: row.strike,
       nqStrike: row.nq_strike,
-      putVal: putIv === null ? null : -putIv,
-      callVal: callIv,
-      netVal: (callIv ?? 0) - (putIv ?? 0),
+      putVal: putIv === null ? null : putIv - ivBaselinePct,
+      callVal: callIv === null ? null : callIv - ivBaselinePct,
+      netVal: (callIv ?? ivBaselinePct) - (putIv ?? ivBaselinePct),
+      putIvPct: putIv,
+      callIvPct: callIv,
+      ivBaselinePct,
       callOi: iv.callOi || row.call_oi,
       putOi: iv.putOi || row.put_oi,
       accPct: 0,
@@ -639,12 +683,12 @@ function buildIvWallButterflyItems(
   let maxCallIv = Number.NEGATIVE_INFINITY;
   let maxPutIv = Number.NEGATIVE_INFINITY;
   items.forEach((item, index) => {
-    if (item.callVal !== null && item.callVal > maxCallIv) {
-      maxCallIv = item.callVal;
+    if (item.callIvPct !== null && item.callIvPct !== undefined && item.callIvPct > maxCallIv) {
+      maxCallIv = item.callIvPct;
       callWallIndex = index;
     }
-    if (item.putVal !== null && -item.putVal > maxPutIv) {
-      maxPutIv = -item.putVal;
+    if (item.putIvPct !== null && item.putIvPct !== undefined && item.putIvPct > maxPutIv) {
+      maxPutIv = item.putIvPct;
       putWallIndex = index;
     }
   });
@@ -773,14 +817,6 @@ export function GexProfileChart({
     onCloudPrefsChange?.({ marketFeedButterflyClouds: limited });
   };
 
-  const handleShowIvWalls = () => {
-    if (activeCloudIds.includes('iv_walls')) return;
-    const next = activeCloudIds.length < maxClouds
-      ? [...activeCloudIds, 'iv_walls' as ButterflyCloudId]
-      : [...activeCloudIds.slice(0, maxClouds - 1), 'iv_walls' as ButterflyCloudId];
-    handleCloudListChange(next);
-  };
-
   const fallbackFeed = useMemo<FeedProfileData>(
     () => ({ rows, surface, callWallNq, putWallNq, gammaFlipNq }),
     [rows, surface, callWallNq, putWallNq, gammaFlipNq],
@@ -827,22 +863,8 @@ export function GexProfileChart({
           <h3 className="text-xs font-semibold text-slate-900 dark:text-slate-100 uppercase tracking-wider">
             {title} — {symbolLabel}
           </h3>
-          {maxClouds > 3 ? (
-            <button
-              type="button"
-              onClick={handleShowIvWalls}
-              className="rounded border border-violet-500/60 bg-violet-500/10 px-2 py-1 text-[10px] font-semibold text-violet-200 hover:bg-violet-500/20"
-              title="Add IV Walls to the Market Feed cloud list"
-            >
-              Add IV Walls
-            </button>
-          ) : (
-            <>
-              <ButterflyCloudSelectorInline compact value={activePair} onChange={handlePairChange} />
-              <button type="button" onClick={handleShowIvWalls}
-                className="rounded border border-violet-500/60 bg-violet-500/10 px-2 py-1 text-[10px] font-semibold text-violet-200 hover:bg-violet-500/20"
-                title="Show IV Walls in the butterfly clouds">IV Walls</button>
-            </>
+          {maxClouds > 3 ? null : (
+            <ButterflyCloudSelectorInline compact value={activePair} onChange={handlePairChange} />
           )}
         </div>
 
@@ -889,7 +911,7 @@ export function GexProfileChart({
         ) : (
           <div
             className={maxClouds > 3
-              ? 'grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-5'
+              ? 'grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-2'
               : `grid grid-cols-1 gap-1.5 ${
                   activePanels.length >= 3
                     ? 'lg:grid-cols-3'
@@ -911,6 +933,11 @@ export function GexProfileChart({
                   items={items}
                   settings={settings}
                   onSettingsChange={(patch) => updateCloudSettings(index, patch)}
+                  onRemove={
+                    maxClouds > 3
+                      ? () => handleCloudListChange(activeCloudIds.filter((_, cloudIndex) => cloudIndex !== index))
+                      : undefined
+                  }
                 />
               );
             })}
