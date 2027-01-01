@@ -378,8 +378,8 @@ function ExposureButterflyPanel({
                   <div
                     className={`absolute z-0 ${netNeg ? 'rounded-l-[1px]' : 'rounded-r-[1px]'}`}
                     style={{
-                      height: 2,
-                      bottom: 1,
+                      height: 1.5,
+                      bottom: 0,
                       ...(netNeg ? { right: '50%' } : { left: '50%' }),
                       width: `${netW}%`,
                       backgroundColor: settings.netColor,
@@ -912,7 +912,7 @@ export function GexProfileChart({
   const requestedVpTimeframes = [...new Set(activeCloudIds.flatMap((slot, index) => {
     if (slot !== 'volume_delta') return [];
     const timeframe = cloudSettings[String(index)]?.vpTimeframe;
-    return [(['1H', '4H', '1D', '1W'].includes(timeframe) ? timeframe : '1D') as ButterflyVolumeTimeframe];
+    return [timeframe && ['1H', '4H', '1D', '1W'].includes(timeframe) ? timeframe : '1D'];
   }))];
   const requestedVpTimeframesKey = requestedVpTimeframes.join(',');
 
