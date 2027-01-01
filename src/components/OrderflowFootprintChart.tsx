@@ -2520,6 +2520,8 @@ export function OrderflowFootprintChart({
           gex_surface: [],
         }
       : premarketStatic;
+    // Historical 15m replay rows are not a daily OI source; keep daily butterfly slots empty unless a real static baseline exists.
+    const butterflyStaticBaseline = useReplayGex ? null : premarketStatic;
 
     const activeView = resolveActiveGexView(
       {
@@ -2682,7 +2684,7 @@ export function OrderflowFootprintChart({
       staticRows: activeGexFeedMode === 'delayed' ? [] : effStaticBaseline?.gex_levels_top || [],
       // Butterfly slots are bound to their named timeframe, independent of the global GEX display mode.
       allDelayedRows: effSourceRows,
-      allStaticRows: effStaticBaseline?.gex_levels_top || [],
+      allStaticRows: butterflyStaticBaseline?.gex_levels_top || [],
       // Keep 15m butterfly wall markers on the raw 15m snapshot too; global stabilizers only affect the main overlay.
       allDelayedWalls: {
         cw: effCwInput,
@@ -2690,9 +2692,9 @@ export function OrderflowFootprintChart({
         flip: effFlipInput,
       },
       allStaticWalls: {
-        cw: effStaticBaseline?.call_wall_nq ?? null,
-        pw: effStaticBaseline?.put_wall_nq ?? null,
-        flip: effStaticBaseline?.gamma_flip_nq ?? null,
+        cw: butterflyStaticBaseline?.call_wall_nq ?? null,
+        pw: butterflyStaticBaseline?.put_wall_nq ?? null,
+        flip: butterflyStaticBaseline?.gamma_flip_nq ?? null,
       },
       delayedWalls:
         activeGexFeedMode === 'static'
