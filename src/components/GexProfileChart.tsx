@@ -320,8 +320,8 @@ function ExposureButterflyPanel({
             <input type="range" min={20} max={90} step={5} value={settings.barScale} onChange={(event) => onSettingsChange({ barScale: Number(event.target.value) })} className="min-w-0 flex-1 accent-violet-500" aria-label="Butterfly bar width" />
           </label>
           <label className="flex items-center gap-2 rounded border border-line bg-surface-2 px-2 py-1.5 text-slate-300">
-            <span className="whitespace-nowrap">Height {settings.rowHeight}px</span>
-            <input type="range" min={8} max={28} step={2} value={rowHeight} min={cloudId === 'iv_walls' ? 18 : 8} onChange={(event) => onSettingsChange({ rowHeight: Number(event.target.value) })} className="min-w-0 flex-1 accent-violet-500" aria-label="Butterfly row height" />
+            <span className="whitespace-nowrap">Height {rowHeight}px</span>
+            <input type="range" min={cloudId === 'iv_walls' ? 18 : 8} max={28} step={2} value={rowHeight} onChange={(event) => onSettingsChange({ rowHeight: Number(event.target.value) })} className="min-w-0 flex-1 accent-violet-500" aria-label="Butterfly row height" />
           </label>
           <label className="flex items-center gap-2 rounded border border-line bg-surface-2 px-2 py-1.5 text-slate-300">
             <span>Rows</span>
