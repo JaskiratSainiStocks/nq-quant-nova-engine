@@ -63,7 +63,8 @@ async function fetchHour(instrument: string, hourMs: number): Promise<JsonItemTi
     if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 1_000 * (attempt + 1)));
   }
 
-  if (!res || res.status === 404) return [];
+  if (!res) throw new Error(`Dukascopy ${lastFailure}`);
+  if (res.status === 404) return [];
   if (!res.ok) throw new Error(`Dukascopy ${lastFailure}`);
   const packed = new Uint8Array(await res.arrayBuffer());
   if (packed.length === 0) return [];
