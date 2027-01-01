@@ -141,6 +141,7 @@ interface ButterflyIndicatorSettings {
   netColor: string;
   opacity: number;
   rowHeight: number;
+  barScale: number;
   rowCount: 30 | 45 | 60;
   vpTimeframe: VpButterflyTimeframe;
 }
@@ -155,6 +156,7 @@ const DEFAULT_BUTTERFLY_SETTINGS: ButterflyIndicatorSettings = {
   netColor: NET_COLOR,
   opacity: 90,
   rowHeight: 11,
+  barScale: 48,
   rowCount: 45,
   vpTimeframe: { unit: 'daily', value: 1 },
 };
@@ -215,7 +217,7 @@ function ExposureButterflyPanel({
     return cloudId === 'iv_walls' ? Math.max(m * 1.02, 0.5) : Math.max(m * 1.02, Number.EPSILON);
   }, [items, cloudId]);
 
-  const toPct = (v: number) => Math.max(1.5, Math.min(48, (Math.abs(v) / maxAbs) * 48));
+  const toPct = (v: number) => Math.max(1.5, Math.min(settings.barScale, (Math.abs(v) / maxAbs) * settings.barScale));
   const rowHeight = cloudId === 'iv_walls' ? Math.max(settings.rowHeight, 18) : settings.rowHeight;
   const barHeight = cloudId === 'iv_walls' ? 9 : Math.min(4, Math.max(2, rowHeight * 0.32));
   const ivBaselinePct = cloudId === 'iv_walls' ? items.find((item) => item.ivBaselinePct !== undefined)?.ivBaselinePct : undefined;
@@ -243,7 +245,7 @@ function ExposureButterflyPanel({
             aria-expanded={settingsOpen}
             className="rounded border border-[var(--dc-border)] bg-surface-1 px-1.5 py-1 text-[9px] font-semibold text-slate-300 hover:border-violet-400 hover:text-violet-100"
           >
-            {settingsOpen ? 'Done' : 'Customize'}
+            {settingsOpen ? 'Done' : 'Edit chart'}
           </button>
           {onRemove && (
             <button
@@ -312,6 +314,14 @@ function ExposureButterflyPanel({
               onChange={(event) => onSettingsChange({ opacity: Number(event.target.value) })}
               className="min-w-0 flex-1 accent-violet-500"
             />
+          </label>
+          <label className="flex items-center gap-2 rounded border border-line bg-surface-2 px-2 py-1.5 text-slate-300">
+            <span className="whitespace-nowrap">Width {settings.barScale}%</span>
+            <input type="range" min={20} max={90} step={5} value={settings.barScale} onChange={(event) => onSettingsChange({ barScale: Number(event.target.value) })} className="min-w-0 flex-1 accent-violet-500" aria-label="Butterfly bar width" />
+          </label>
+          <label className="flex items-center gap-2 rounded border border-line bg-surface-2 px-2 py-1.5 text-slate-300">
+            <span className="whitespace-nowrap">Height {settings.rowHeight}px</span>
+            <input type="range" min={8} max={28} step={2} value={rowHeight} min={cloudId === 'iv_walls' ? 18 : 8} onChange={(event) => onSettingsChange({ rowHeight: Number(event.target.value) })} className="min-w-0 flex-1 accent-violet-500" aria-label="Butterfly row height" />
           </label>
           <label className="flex items-center gap-2 rounded border border-line bg-surface-2 px-2 py-1.5 text-slate-300">
             <span>Rows</span>
