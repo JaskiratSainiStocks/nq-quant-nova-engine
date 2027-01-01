@@ -505,9 +505,11 @@ function applyHorizon(
   return { rows: agg, surface, callWallNq: cw, putWallNq: pw, gammaFlipNq: flip };
 }
 
+type ButterflyExposureMetric = 'gex' | 'dex' | 'vex' | 'cex';
+
 function buildButterflyItems(
   feed: FeedProfileData,
-  metric: 'gex' | 'dex',
+  metric: ButterflyExposureMetric,
   maxRows: number,
   nqSpot: number,
   chain: OptionRow[],
@@ -555,7 +557,7 @@ function buildButterflyItems(
   }
 
   let flipRowKey = '';
-  if (feed.gammaFlipNq !== null && ordered.length) {
+  if (metric === 'gex' && feed.gammaFlipNq !== null && ordered.length) {
     let best = ordered[0];
     let bestDist = Math.abs(best.nq_strike - feed.gammaFlipNq);
     for (const r of ordered) {
@@ -573,22 +575,42 @@ function buildButterflyItems(
     const key = `${row.strike}-${row.nq_strike}`;
     const matching = contractsByStrike.get(Math.round(row.strike * 100)) || [];
     const local = computeStrikeGexAndDexAccuracyPct(row, nqSpot, matching, underlyingSpot);
+    const putVal =
+      metric === 'gex' ? row.put_gex
+        : metric === 'dex' ? row.put_dex
+          : metric === 'vex' ? row.put_vanna
+            : row.put_charm;
+    const callVal =
+      metric === 'gex' ? row.call_gex
+        : metric === 'dex' ? row.call_dex
+          : metric === 'vex' ? row.call_vanna
+            : row.call_charm;
+    const netVal =
+      metric === 'gex' ? row.gex
+        : metric === 'dex' ? row.dex
+          : metric === 'vex' ? (row.vanna ?? 0)
+            : (row.charm ?? 0);
+    const hasLegSplit = typeof putVal === 'number' || typeof callVal === 'number';
     const isGex = metric === 'gex';
-    const hasLegSplit = isGex
-      ? typeof row.call_gex === 'number' || typeof row.put_gex === 'number'
-      : typeof row.call_dex === 'number' || typeof row.put_dex === 'number';
+    const accPct =
+      metric === 'gex' ? (row.gex_confidence_pct ?? local.gexPct)
+        : metric === 'dex' ? (row.dex_confidence_pct ?? local.dexPct)
+          : (row.overall_confidence_pct ?? 90);
 
     return {
       key,
       strike: row.strike,
       nqStrike: row.nq_strike,
-      putVal: hasLegSplit ? (isGex ? (row.put_gex ?? 0) : (row.put_dex ?? 0)) : null,
-      callVal: hasLegSplit ? (isGex ? (row.call_gex ?? 0) : (row.call_dex ?? 0)) : null,
-      netVal: isGex ? row.gex : row.dex,
+      putVal: hasLegSplit ? (putVal ?? 0) : null,
+      callVal: hasLegSplit ? (callVal ?? 0) : null,
+      netVal,
       callOi: row.call_oi,
       putOi: row.put_oi,
-      accPct: isGex ? (row.gex_confidence_pct ?? local.gexPct) : (row.dex_confidence_pct ?? local.dexPct),
-      accReason: isGex ? (row.confidence_reason || local.gexReason) : local.dexReason,
+      accPct,
+      accReason:
+        metric === 'gex' ? (row.confidence_reason || local.gexReason)
+          : metric === 'dex' ? local.dexReason
+            : 'Derived from the available option Greek inputs',
       isSpot: key === spotRowKey,
       isCw: isGex && feed.callWallNq !== null && Math.abs(row.nq_strike - feed.callWallNq) <= wallTol,
       isPw: isGex && feed.putWallNq !== null && Math.abs(row.nq_strike - feed.putWallNq) <= wallTol,
@@ -596,7 +618,6 @@ function buildButterflyItems(
     };
   });
 }
-
 
 function buildIvWallButterflyItems(
   feed: FeedProfileData,
@@ -849,7 +870,7 @@ export function GexProfileChart({
     if (slotId === 'iv_walls') {
       return buildIvWallButterflyItems(feed, rowCount, nqSpot, chain);
     }
-    return buildButterflyItems(feed, meta.metric as 'gex' | 'dex', rowCount, nqSpot, chain, underlyingSpot);
+    return buildButterflyItems(feed, meta.metric as ButterflyExposureMetric, rowCount, nqSpot, chain, underlyingSpot);
   };
 
   const activePanels = activeCloudIds.map((slot, index) => {
