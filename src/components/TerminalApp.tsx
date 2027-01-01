@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import { BrandMark } from './shell/BrandMark';
+import { BootScreen, type BootTask } from './shell/BootScreen';
 import { CommandRail } from './shell/CommandRail';
 import { GammaCorridor } from './shell/GammaCorridor';
 import { MarketStrip } from './shell/MarketStrip';
@@ -1095,21 +1096,16 @@ function DeepGexTerminalApp() {
   const mappedSpot = snapshot?.spots?.NQ?.price || 0;
 
   const startupSnapshotReady = Boolean(snapshot && snapshot.active_symbol === selectedSymbol && snapshot.generated_at_iso && snapshot.dealer_exposure && snapshot.orderflow && Array.isArray(snapshot.chain_sample) && Array.isArray(snapshot.gex_levels_top));
+  const hasGreeksData = Boolean(snapshot && (snapshot.chain_sample.length > 0 || snapshot.gex_levels_top.length > 0));
+  const startupTasks: BootTask[] = [
+    { id: "snapshot", label: "Market quotes and snapshot", state: startupError && !startupSnapshotReady ? "error" : startupSnapshotReady ? "ready" : "loading", activity: "Fetching the selected market snapshot…", detail: startupError || undefined },
+    { id: "greeks", label: "Greeks, options and IV", state: !startupSnapshotReady ? "loading" : hasGreeksData ? "ready" : "empty", activity: "Fetching options data and preparing Greeks…", detail: hasGreeksData ? "Included in the market snapshot" : "No options data was returned for this market" },
+    { id: "orderflow", label: "Orderflow", state: !startupSnapshotReady ? "loading" : "ready", activity: "Fetching orderflow and trade data…", detail: startupSnapshotReady ? "Orderflow snapshot received" : undefined },
+    { id: "candles", label: "Candles and volume", state: !startupOrderflowReady ? "loading" : startupOrderflowAvailable ? "ready" : "empty", activity: "Fetching recent candles and volume…", detail: startupOrderflowReady && !startupOrderflowAvailable ? "No recent candles are available for this market" : undefined },
+    { id: "volatility", label: "Volatility and expected move", state: !startupSnapshotReady ? "loading" : "ready", activity: "Loading volatility and expected move…", detail: startupSnapshotReady ? "Included in the market snapshot" : undefined },
+  ];
   if (!startupSnapshotReady || !startupOrderflowReady) {
-    const waitingForSnapshot = !startupSnapshotReady;
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-surface-0 p-6 text-slate-100">
-        <div className="w-full max-w-md rounded-xl border border-line bg-surface-1 p-6 shadow-2xl">
-          <div className="mb-5 flex items-center gap-3"><BrandMark /><div><h1 className="text-sm font-bold tracking-wide">Loading DataCharts</h1><p className="text-[11px] text-slate-400">Preparing {selectedSymbol} market data</p></div></div>
-          <div className="space-y-3 text-xs">
-            <div className="flex items-center justify-between"><span>Greeks and market snapshot</span><span className={waitingForSnapshot ? 'text-violet-300' : 'text-emerald-300'}>{waitingForSnapshot ? 'Loading…' : 'Ready'}</span></div>
-            <div className="flex items-center justify-between"><span>Orderflow candles</span><span className={startupOrderflowReady ? (startupOrderflowAvailable ? 'text-emerald-300' : 'text-amber-300') : 'text-violet-300'}>{startupOrderflowReady ? (startupOrderflowAvailable ? 'Ready' : 'No data available') : 'Loading…'}</span></div>
-            {startupError && <p className="rounded border border-rose-500/30 bg-rose-500/5 p-2 text-rose-300">{startupError}</p>}
-            {startupError && <button type="button" onClick={() => { setStartupError(''); void fetchSnapshot(true); }} className="w-full rounded border border-violet-400/40 px-3 py-2 font-semibold text-violet-200 hover:bg-violet-400/10">Retry loading</button>}
-          </div>
-        </div>
-      </div>
-    );
+    return <BootScreen tasks={startupTasks} onRetry={() => { setStartupError(""); void fetchSnapshot(true); }} />;
   }
 
   return (
