@@ -406,7 +406,7 @@ export function ButterflyCloudListManagerInline({
     <div className="w-full space-y-2">
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-5">
         {value.map((cloudId, index) => (
-          <div key={`${cloudId}-${index}`} className="group flex min-w-0 items-center gap-1.5 rounded border border-[var(--dc-border)] bg-surface-0 p-2">
+          <div key={`greek-cloud-${index}`} className="flex min-w-0 items-center gap-1.5 rounded border border-[var(--dc-border)] bg-surface-0 p-2">
             <span className="w-5 shrink-0 text-[9px] font-mono text-slate-500">{index + 1}</span>
             <select
               value={cloudId}
@@ -423,7 +423,7 @@ export function ButterflyCloudListManagerInline({
               onClick={() => removeCloud(index)}
               title={`Remove butterfly cloud ${index + 1}`}
               aria-label={`Remove butterfly cloud ${index + 1}`}
-              className="rounded p-1 text-rose-300 opacity-0 transition-opacity hover:bg-rose-500/10 hover:text-rose-200 group-hover:opacity-100 focus:opacity-100"
+              className="shrink-0 rounded p-1 text-rose-300 transition-colors hover:bg-rose-500/10 hover:text-rose-200 focus-visible:outline focus-visible:outline-1 focus-visible:outline-rose-300"
             >
               <X className="h-3.5 w-3.5" />
             </button>
