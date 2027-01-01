@@ -1418,7 +1418,7 @@ export function GexHeatmap3D({
   if (webglError) {
     return (
       <div className="border border-slate-200 dark:border-slate-800 rounded-lg p-6 bg-white dark:bg-slate-900/60 text-xs text-slate-600 dark:text-slate-300">
-        3D Heatmap unavailable in this browser context ({webglError}). Use the 2D GEX map below.
+        3D Greek map unavailable in this browser context ({webglError}). Use the 2D exposure map below.
       </div>
     );
   }
