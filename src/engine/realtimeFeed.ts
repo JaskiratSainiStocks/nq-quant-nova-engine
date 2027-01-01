@@ -459,16 +459,24 @@ export class HyperliquidInstrumentFeed {
   }
 
   /**
-   * Sort and deduplicate bars by timestamp, enforce high/low bounds, and stitch
-   * consecutive intraday candles (`1s`..`4h`) cleanly so each bar opens at prior close
-   * while preserving genuine weekend/session-halt gaps (> 1.5 bars or > 0.4%).
+   * Sort and deduplicate bars and enforce valid OHLC bounds. Preserve the
+   * provider's real open: stitching it to the previous close invents prices
+   * and can turn live candles into false hammer shapes.
    */
-  private normalizeContinuousBars(bars: RawBar[], tf: OrderflowTimeframe): RawBar[] {
+  private normalizeContinuousBars(bars: RawBar[], _tf: OrderflowTimeframe): RawBar[] {
     if (bars.length === 0) return bars;
     const sorted = [...bars].sort((a, b) => a.t - b.t);
     const dedup = new Map<number, RawBar>();
     for (const b of sorted) {
-      if (b.c > 0 && b.o > 0) {
+      if (
+        Number.isFinite(b.t) &&
+        Number.isFinite(b.o) &&
+        Number.isFinite(b.h) &&
+        Number.isFinite(b.l) &&
+        Number.isFinite(b.c) &&
+        b.o > 0 &&
+        b.c > 0
+      ) {
         dedup.set(b.t, {
           ...b,
           h: Math.max(b.h, b.o, b.c),
@@ -476,24 +484,7 @@ export class HyperliquidInstrumentFeed {
         });
       }
     }
-    const out = [...dedup.values()];
-    const tfMs = TF_MS[tf] || 60_000;
-    if (tfMs <= 4 * 3_600_000) {
-      for (let i = 1; i < out.length; i++) {
-        const prev = out[i - 1];
-        const cur = out[i];
-        const gapMs = cur.t - prev.t;
-        if (gapMs > 0 && gapMs <= tfMs * 1.5 && prev.c > 0) {
-          const openDiffPct = Math.abs(cur.o - prev.c) / Math.max(prev.c, 1);
-          if (openDiffPct <= 0.004) {
-            cur.o = prev.c;
-            cur.h = Math.max(cur.h, cur.o, cur.c);
-            cur.l = Math.min(cur.l, cur.o, cur.c);
-          }
-        }
-      }
-    }
-    return out;
+    return [...dedup.values()];
   }
 
   private mergeRawBar(map: Map<number, RawBar>, tf: string, rawBar: RawBar, isAuthoritative = false) {
