@@ -41,6 +41,12 @@ function fmtCompactSigned(v: number | null | undefined): string {
   return `${sign}${abs.toFixed(0)}`;
 }
 
+function fmtVolSpread(iv: number | null, rv: number): string {
+  if (iv === null || !Number.isFinite(iv) || !Number.isFinite(rv) || rv <= 0) return '—';
+  const spread = iv - rv;
+  return `${spread >= 0 ? '+' : ''}${spread.toFixed(2)} vol pts`;
+}
+
 export function HistoricalGexPanel({
   symbol,
   activeReplay,
@@ -145,7 +151,7 @@ export function HistoricalGexPanel({
     if (!canvas) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const width = Math.max(canvasW, 420);
-    const height = 236;
+    const height = 270;
     if (canvas.width !== Math.floor(width * dpr) || canvas.height !== Math.floor(height * dpr)) {
       canvas.width = Math.floor(width * dpr);
       canvas.height = Math.floor(height * dpr);
@@ -180,7 +186,7 @@ export function HistoricalGexPanel({
     const padL = 68;
     const padR = 46;
     const padT = 16;
-    const padB = 26;
+    const padB = 54;
     const plotW = Math.max(width - padL - padR, 100);
     const plotH = Math.max(height - padT - padB, 60);
 
@@ -192,8 +198,7 @@ export function HistoricalGexPanel({
       const hi = pt.upper_1sd > 0 ? pt.upper_1sd : pt.spot;
       minSpot = Math.min(minSpot, lo, pt.spot);
       maxSpot = Math.max(maxSpot, hi, pt.spot);
-      const vRef = pt.vxn > 0 ? pt.vxn : pt.vix > 0 ? pt.vix : pt.rv20;
-      if (vRef > maxVol) maxVol = vRef;
+      maxVol = Math.max(maxVol, pt.iv_pct ?? 0, pt.rv20);
     }
     const sPad = Math.max((maxSpot - minSpot) * 0.06, 1e-4);
     minSpot -= sPad;
@@ -243,24 +248,50 @@ export function HistoricalGexPanel({
     ctx.closePath();
     ctx.fill();
 
-    // Implied Volatility Line (VXN / VIX / RV20)
-    ctx.strokeStyle = volLineCol;
-    ctx.lineWidth = 1.15;
+    // IV and realized volatility share the same annualized percentage scale.
+    ctx.strokeStyle = '#A855F7';
+    ctx.lineWidth = 1.5;
     ctx.beginPath();
-    let volStarted = false;
+    let ivStarted = false;
     for (let i = 0; i < points.length; i++) {
-      const vRef = points[i].vxn > 0 ? points[i].vxn : points[i].vix > 0 ? points[i].vix : points[i].rv20;
-      if (vRef <= 0) continue;
+      const iv = points[i].iv_pct;
+      if (iv === null || iv <= 0) {
+        ivStarted = false;
+        continue;
+      }
       const x = idxToX(i);
-      const y = volToY(vRef);
-      if (!volStarted) {
+      const y = volToY(iv);
+      if (!ivStarted) {
         ctx.moveTo(x, y);
-        volStarted = true;
+        ivStarted = true;
       } else {
         ctx.lineTo(x, y);
       }
     }
     ctx.stroke();
+
+    ctx.strokeStyle = '#EDE9FE';
+    ctx.lineWidth = 1.15;
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath();
+    let rvStarted = false;
+    for (let i = 0; i < points.length; i++) {
+      const rv = points[i].rv20;
+      if (rv <= 0) {
+        rvStarted = false;
+        continue;
+      }
+      const x = idxToX(i);
+      const y = volToY(rv);
+      if (!rvStarted) {
+        ctx.moveTo(x, y);
+        rvStarted = true;
+      } else {
+        ctx.lineTo(x, y);
+      }
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
 
     // Spot Price Line
     ctx.strokeStyle = spotLineCol;
@@ -344,6 +375,27 @@ export function HistoricalGexPanel({
       const lbl = points[i].date;
       ctx.fillText(lbl, Math.max(padL + 28, Math.min(width - padR - 28, x)), padT + plotH + 6);
     }
+
+    // IV minus RV20 regime ribbon. Missing IV stays gray; never substitute RV for IV.
+    const ribbonY = height - 14;
+    const ribbonH = 8;
+    const slotW = plotW / Math.max(points.length - 1, 1);
+    ctx.fillStyle = isDark ? '#17141D' : '#E5E1EB';
+    ctx.fillRect(padL, ribbonY, plotW, ribbonH);
+    for (let i = 0; i < points.length; i++) {
+      const pt = points[i];
+      const spread = pt.iv_pct !== null && pt.rv20 > 0 ? pt.iv_pct - pt.rv20 : null;
+      ctx.fillStyle =
+        spread === null ? (isDark ? '#3B3B46' : '#9CA3AF') :
+        spread > 1 ? '#A855F7' :
+        spread < -1 ? '#EDE9FE' :
+        (isDark ? '#302A38' : '#6B6474');
+      ctx.fillRect(idxToX(i) - slotW * 0.5, ribbonY, Math.max(1, slotW + 0.5), ribbonH);
+    }
+    ctx.fillStyle = textMuted;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'bottom';
+    ctx.fillText('IV − RV20 REGIME', padL, ribbonY - 3);
   }, [points, canvasW, hoverIdx, activeReplay, loading]);
 
   const handleCanvasMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
@@ -439,6 +491,12 @@ export function HistoricalGexPanel({
                 {activePoint.vxn > 0 ? ` · ${symbol === 'NQ' ? 'VXN' : 'IV'} ${activePoint.vxn.toFixed(2)}` : ''}
                 {activePoint.vvix > 0 ? ` · VVIX ${activePoint.vvix.toFixed(1)}` : ''}
               </span>
+              <span className={activePoint.iv_pct !== null && activePoint.rv20 > 0 && activePoint.iv_pct - activePoint.rv20 > 1 ? 'text-purple-400 font-semibold' : activePoint.iv_pct !== null && activePoint.rv20 > 0 && activePoint.iv_pct - activePoint.rv20 < -1 ? 'text-slate-200 font-semibold' : 'text-slate-500 dark:text-slate-400'}>
+                IV − RV20 {fmtVolSpread(activePoint.iv_pct, activePoint.rv20)}
+              </span>
+              <span className="text-slate-500 dark:text-slate-400">
+                {activePoint.iv_source ? `IV source: ${activePoint.iv_source}` : 'IV source unavailable'}
+              </span>
               <span className="text-slate-500 dark:text-slate-400">
                 1-SD EM ±{fmtPx(activePoint.em_points)} ({activePoint.em_pct.toFixed(2)}%)
               </span>
@@ -492,7 +550,7 @@ export function HistoricalGexPanel({
         ) : (
           <div className="flex flex-wrap items-center justify-between gap-3 w-full text-slate-500 dark:text-slate-400">
             <span>
-              Blue: Spot + ±1-SD Envelope · Amber: Implied Volatility (%) · Green/Red Dots: Exact Recorded GEX Vault Snapshots
+              Purple: IV · White dashed: RV20 · Ribbon: purple = IV &gt; RV20 by 1+ pt, white = IV &lt; RV20 by 1+ pt, dark = near parity, gray = IV unavailable · IV−RV is context, not a forecast
             </span>
             <span>Click any date on timeline or Jump {getTimezoneSuffix(timezone)} to time-travel</span>
           </div>
