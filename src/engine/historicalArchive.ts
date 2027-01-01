@@ -2105,17 +2105,18 @@ export async function buildHistoricalGexTimeline(spec: MarketSpec, days = 365): 
     const rv30 = rv30Map.get(b.date) || 0;
     const archivedIv = vault && (vault.vxn_proxy || 0) > 0 ? vault.vxn_proxy! : null;
     const ivPct =
-      archivedIv ??
-      (spec.id === 'NQ' && vxn > 0 ? vxn : spec.id === 'ES' && vix > 0 ? vix : null);
+      spec.id === 'NQ' && vxn > 0
+        ? vxn
+        : spec.id === 'ES' && vix > 0
+          ? vix
+          : archivedIv;
     const ivSource =
-      archivedIv !== null
-        ? spec.id === 'BTC'
-          ? 'Archived Deribit IV'
-          : 'Archived options IV'
-        : spec.id === 'NQ' && vxn > 0
-          ? 'VXN (QQQ proxy)'
-          : spec.id === 'ES' && vix > 0
-            ? 'VIX (SPX proxy)'
+      spec.id === 'NQ' && vxn > 0
+        ? 'VXN (QQQ proxy)'
+        : spec.id === 'ES' && vix > 0
+          ? 'VIX (SPX proxy)'
+          : archivedIv !== null
+            ? 'Archived IV estimate'
             : null;
 
     const ref = vault && (vault.vxn_proxy || 0) > 0
