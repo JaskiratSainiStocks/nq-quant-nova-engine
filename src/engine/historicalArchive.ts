@@ -1686,6 +1686,28 @@ function computeRollingRv20(bars: DailySpotBar[]): Map<string, number> {
   return out;
 }
 
+function computeRollingRv30(bars: DailySpotBar[]): Map<string, number> {
+  const out = new Map<string, number>();
+  for (let i = 30; i < bars.length; i++) {
+    let sum = 0;
+    let sumSq = 0;
+    let count = 0;
+    for (let j = i - 29; j <= i; j++) {
+      const dailyReturn = Math.log(bars[j].c / bars[j - 1].c);
+      if (!Number.isFinite(dailyReturn)) continue;
+      sum += dailyReturn;
+      sumSq += dailyReturn * dailyReturn;
+      count += 1;
+    }
+    if (count >= 20) {
+      const mean = sum / count;
+      const variance = Math.max(0, sumSq / count - mean * mean);
+      out.set(bars[i].date, Number((Math.sqrt(variance * 252) * 100).toFixed(2)));
+    }
+  }
+  return out;
+}
+
 function toEtTradingDateStr(tsMs: number): string {
   try {
     const parts = new Intl.DateTimeFormat('en-US', {
@@ -2015,6 +2037,7 @@ export async function buildHistoricalGexTimeline(spec: MarketSpec, days = 365): 
   ]);
 
   const rvMap = computeRollingRv20(spotBars);
+  const rv30Map = computeRollingRv30(spotBars);
   const cutoffMs = days > 0 ? Date.now() - days * 86_400_000 : 0;
   const filteredBars = cutoffMs > 0 ? spotBars.filter((b) => b.t >= cutoffMs) : spotBars;
 
@@ -2079,6 +2102,7 @@ export async function buildHistoricalGexTimeline(spec: MarketSpec, days = 365): 
     const vxn = findNearestBefore(cboeVol.vxnByDate, b.date);
     const vvix = findNearestBefore(cboeVol.vvixByDate, b.date);
     const rv20 = rvMap.get(b.date) || 0;
+    const rv30 = rv30Map.get(b.date) || 0;
     const archivedIv = vault && (vault.vxn_proxy || 0) > 0 ? vault.vxn_proxy! : null;
     const ivPct =
       archivedIv ??
@@ -2112,6 +2136,7 @@ export async function buildHistoricalGexTimeline(spec: MarketSpec, days = 365): 
       vxn,
       vvix,
       rv20,
+      rv30,
       iv_pct: ivPct,
       iv_source: ivSource,
       em_pct: emPct,
@@ -2143,6 +2168,7 @@ export async function buildHistoricalGexTimeline(spec: MarketSpec, days = 365): 
         vxn: lastVault.vxn_proxy || 0,
         vvix: 0,
         rv20: rvMap.get(vDate) || 0,
+        rv30: rv30Map.get(vDate) || 0,
         iv_pct: (lastVault.vxn_proxy ?? 0) > 0 ? lastVault.vxn_proxy ?? null : null,
         iv_source:
           (lastVault.vxn_proxy ?? 0) > 0
