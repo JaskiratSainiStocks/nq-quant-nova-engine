@@ -21,7 +21,24 @@ interface GexHeatmap3DProps {
 }
 
 type HeatmapTrailTf = 'live' | '1m' | '5m' | '15m' | '1h' | '4h' | '1d';
-type DteHorizon = 'all' | '2' | '7' | '30' | '90';
+type DteHorizon = 'all' | '0' | '2' | '7' | '30' | '90';
+type GreekMetric = 'gamma' | 'delta' | 'vanna' | 'charm' | 'vega' | 'theta';
+const GREEK_METRICS: Array<{ id: GreekMetric; label: string; display: string }> = [
+  { id: 'gamma', label: 'Gamma', display: 'GEX' },
+  { id: 'delta', label: 'Delta', display: 'DEX' },
+  { id: 'vanna', label: 'Vanna', display: 'VEX' },
+  { id: 'charm', label: 'Charm', display: 'CEX' },
+  { id: 'vega', label: 'Vega', display: 'Vega exposure' },
+  { id: 'theta', label: 'Theta', display: 'Theta exposure' },
+];
+function getGreekValue(point: GexSurfacePoint, metric: GreekMetric): number {
+  if (metric === 'gamma') return point.net_gex;
+  if (metric === 'delta') return point.net_dex;
+  if (metric === 'vanna') return point.net_vanna ?? 0;
+  if (metric === 'charm') return point.net_charm ?? 0;
+  if (metric === 'vega') return point.net_vega ?? 0;
+  return point.net_theta ?? 0;
+}
 
 interface HoveredSpotInfo {
   price: number;
@@ -158,6 +175,7 @@ export function GexHeatmap3D({
   const [sharpness, setSharpness] = useState<number>(1.5);
   const [trailTf, setTrailTf] = useState<HeatmapTrailTf>('live');
   const [dteHorizon, setDteHorizon] = useState<DteHorizon>('all');
+  const [selectedMetric, setSelectedMetric] = useState<GreekMetric>('gamma');
   const [tfCloseTrail, setTfCloseTrail] = useState<number[]>([]);
 
   const resolvedApiSymbol = useMemo(() => {
@@ -201,11 +219,27 @@ export function GexHeatmap3D({
   }, [trailTf, resolvedApiSymbol, symbolLabel]);
 
   const effectiveSurface = useMemo(() => {
-    if (dteHorizon === 'all' || !surface.length) return surface;
-    const maxDte = Number(dteHorizon);
-    const filtered = surface.filter((p) => Number.isFinite(p.dte_days) && p.dte_days <= maxDte);
-    return filtered.length >= 4 ? filtered : surface;
-  }, [surface, dteHorizon]);
+    const horizonFiltered =
+      dteHorizon === 'all'
+        ? surface
+        : surface.filter((p) =>
+            dteHorizon === '0'
+              ? Number.isFinite(p.dte_days) && p.dte_days === 0
+              : Number.isFinite(p.dte_days) && p.dte_days <= Number(dteHorizon),
+          );
+    // Reuse the existing terrain's vertical coordinate for the selected Greek.
+    return horizonFiltered.map((p) => ({ ...p, net_gex: getGreekValue(p, selectedMetric) }));
+  }, [surface, dteHorizon, selectedMetric]);
+
+  const activeMetricNet = useMemo(
+    () =>
+      selectedMetric === 'gamma' && netGex !== null && Number.isFinite(netGex)
+        ? netGex
+        : effectiveSurface.reduce((total, point) => total + point.net_gex, 0),
+    [effectiveSurface, selectedMetric, netGex],
+  );
+  const activeMetricMeta = GREEK_METRICS.find((item) => item.id === selectedMetric) ?? GREEK_METRICS[0];
+  const activeMetricHasData = effectiveSurface.some((point) => Number.isFinite(point.net_gex) && point.net_gex !== 0);
 
   const effectiveTrail = useMemo(() => {
     if (trailTf !== 'live' && tfCloseTrail.length >= 2) return tfCloseTrail;
@@ -221,7 +255,7 @@ export function GexHeatmap3D({
     heightBoost,
     sharpness,
     priceTrail: effectiveTrail,
-    netGex,
+    netGex: activeMetricNet,
   });
   dataRef.current = {
     surface: effectiveSurface,
@@ -232,7 +266,7 @@ export function GexHeatmap3D({
     heightBoost,
     sharpness,
     priceTrail: effectiveTrail,
-    netGex,
+    netGex: activeMetricNet,
   };
 
   const sceneRefs = useRef<{
@@ -1069,7 +1103,7 @@ export function GexHeatmap3D({
       const yMinNeg = Math.min(terrainMinY, -1.5);
       const yLabels: Array<{ y: number; txt: string; col: string }> = [
         { y: yMaxPos, txt: `+${peakScaleM >= 10 ? peakScaleM.toFixed(0) : peakScaleM.toFixed(1)}M`, col: '#EDE9FE' },
-        { y: 0, txt: '0 GEX', col: '#A9A0C4' },
+        { y: 0, txt: `0 ${activeMetricMeta.display}`, col: '#A9A0C4' },
         { y: yMinNeg, txt: `-${peakScaleM >= 10 ? peakScaleM.toFixed(0) : peakScaleM.toFixed(1)}M`, col: '#A78BFA' },
       ];
       for (const item of yLabels) {
@@ -1359,7 +1393,7 @@ export function GexHeatmap3D({
   useEffect(() => {
     sceneRefs.current.updateSurfaceFromData();
     sceneRefs.current.requestRender();
-  }, [effectiveSurface, nqSpot, callWallNq, putWallNq, gammaFlipNq, heightBoost, sharpness, effectiveTrail, netGex]);
+  }, [effectiveSurface, nqSpot, callWallNq, putWallNq, gammaFlipNq, heightBoost, sharpness, effectiveTrail, activeMetricNet]);
 
   const applyPreset = (next: CameraPreset) => {
     setPreset(next);
@@ -1392,7 +1426,7 @@ export function GexHeatmap3D({
         <div>
           <div className="flex flex-wrap items-center gap-2.5">
             <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-              3D Gamma Exposure Terrain ({symbolLabel} · Dollar GEX / $1 Move)
+              Greeks · {activeMetricMeta.label} Exposure ({symbolLabel} · Expiration Surface)
             </h3>
             {feedModeBadge && (
               <span
@@ -1408,18 +1442,33 @@ export function GexHeatmap3D({
           </div>
           <p className="text-xs text-slate-400 mt-0.5 font-mono tabular-nums">
             {surfaceStats.exps.length} Expirations · {surfaceStats.strikes.length} Strikes ·{' '}
-            {feedReason ? feedReason : 'Solid Purple = Path From History · Dotted = Projected Path Ahead'}
+            {feedReason ? feedReason : 'Choose a Greek and expiration window to inspect exposure'}
           </p>
+          <div className="mt-2 flex flex-wrap items-center gap-1 rounded-lg p-1 dc-subpanel">
+            {GREEK_METRICS.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setSelectedMetric(item.id)}
+                aria-pressed={selectedMetric === item.id}
+                className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                  selectedMetric === item.id ? 'control-lit' : 'text-slate-400 hover:text-slate-100'
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-3 text-xs font-mono tabular-nums">
-          {netGex !== null && Number.isFinite(netGex) && (
-            <span className={netGex >= 0 ? 'text-emerald-400 font-semibold' : 'text-rose-400 font-semibold'}>
-              Net GEX {fmtUsdMillions(netGex)} ({netGex >= 0 ? '+GEX' : '-GEX'})
+          {Number.isFinite(activeMetricNet) && (
+            <span className={activeMetricNet >= 0 ? 'text-emerald-400 font-semibold' : 'text-rose-400 font-semibold'}>
+              Net {activeMetricMeta.display} {fmtUsdMillions(activeMetricNet)}
             </span>
           )}
-          <span className="text-emerald-400">+GEX Peaks</span>
-          <span className="text-rose-400">-GEX Valleys</span>
+          <span className="text-emerald-400">Positive peaks</span>
+          <span className="text-rose-400">Negative valleys</span>
           {vixSpot !== null && vixSpot > 0 && (
             <span className="text-amber-400 font-semibold">VIX {vixSpot.toFixed(2)}</span>
           )}
@@ -1460,6 +1509,7 @@ export function GexHeatmap3D({
             {(
               [
                 { id: 'all', label: 'All' },
+                { id: '0', label: '0DTE' },
                 { id: '2', label: '≤2D' },
                 { id: '7', label: '≤7D' },
                 { id: '30', label: '≤30D' },
@@ -1483,19 +1533,26 @@ export function GexHeatmap3D({
 
       <div className="relative h-[500px] w-full select-none">
         <div ref={containerRef} className="w-full h-full cursor-grab active:cursor-grabbing" />
+        {!activeMetricHasData && (
+          <div className="absolute inset-0 grid place-items-center pointer-events-none">
+            <div className="rounded-lg border border-[var(--dc-border)] bg-surface-0/90 px-4 py-3 text-center text-xs text-slate-300">
+              No {activeMetricMeta.label} exposure is available for this expiration window.
+            </div>
+          </div>
+        )}
 
         {/* Projected 3D Current Price marker anchored to the Live Spot sphere */}
         <div
           ref={spotTagRef}
           className={`absolute top-0 left-0 pointer-events-none bg-surface-0/95 text-[11px] font-mono font-bold px-2 py-0.5 rounded border transition-opacity duration-150 tabular-nums ${
-            (netGex ?? 0) < 0
+            activeMetricNet < 0
               ? 'text-rose-200 border-rose-500/80'
               : 'text-emerald-200 border-emerald-500/80'
           }`}
           style={{ opacity: 0 }}
         >
           SPOT {nqSpot > 0 ? nqSpot.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—'}
-          {netGex !== null && Number.isFinite(netGex) ? ` · ${netGex >= 0 ? '+GEX' : '-GEX'}` : ''}
+          {Number.isFinite(activeMetricNet) ? ` · ${activeMetricNet >= 0 ? '+' : '-'}${activeMetricMeta.display}` : ''}
         </div>
 
         {/* Dedicated HUD Inspection Readout */}
@@ -1506,8 +1563,8 @@ export function GexHeatmap3D({
                 LIVE SPOT · {symbolLabel} {hoveredSpot.price.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </div>
               <div className={(hoveredSpot.aggregateNetGexUsd ?? hoveredSpot.surfaceGexUsd) >= 0 ? 'text-emerald-400 font-semibold' : 'text-rose-400 font-semibold'}>
-                Net GEX / $1: {hoveredSpot.aggregateNetGexUsd !== null ? fmtUsdMillions(hoveredSpot.aggregateNetGexUsd) : '—'}
-                {' · '}Spot Col: {fmtUsdMillions(hoveredSpot.surfaceGexUsd)}
+                Net {activeMetricMeta.display}: {hoveredSpot.aggregateNetGexUsd !== null ? fmtUsdMillions(hoveredSpot.aggregateNetGexUsd) : '—'}
+                {' · '}Spot column: {fmtUsdMillions(hoveredSpot.surfaceGexUsd)}
               </div>
               <div className={hoveredSpot.aheadGexUsd >= 0 ? 'text-emerald-300' : 'text-rose-300'}>
                 In Front ({hoveredSpot.aheadTargetPrice.toFixed(1)}): {fmtUsdMillions(hoveredSpot.aheadGexUsd)} ({hoveredSpot.aheadLabel})
@@ -1524,7 +1581,7 @@ export function GexHeatmap3D({
                 {symbolLabel} {hoveredPoint.nq_strike.toLocaleString(undefined, { maximumFractionDigits: 2 })} ({hoveredPoint.strike}) · {hoveredPoint.expiration} ({hoveredPoint.dte_days}d)
               </div>
               <div className={hoveredPoint.net_gex >= 0 ? 'text-emerald-400' : 'text-rose-400'}>
-                Net GEX / $1: {fmtUsdMillions(hoveredPoint.net_gex)}
+                Net {activeMetricMeta.display}: {fmtUsdMillions(hoveredPoint.net_gex)}
               </div>
               <div className="text-slate-400">
                 Call OI {hoveredPoint.call_oi.toLocaleString()} · Put OI {hoveredPoint.put_oi.toLocaleString()} · IV{' '}
@@ -1533,9 +1590,9 @@ export function GexHeatmap3D({
             </div>
           ) : (
             <div className="space-y-0.5">
-              {netGex !== null && Number.isFinite(netGex) && (
-                <div className={netGex >= 0 ? 'text-emerald-400 font-semibold' : 'text-rose-400 font-semibold'}>
-                  Active Regime: {netGex >= 0 ? '+GEX Positive' : '-GEX Negative'} ({fmtUsdMillions(netGex)})
+              {Number.isFinite(activeMetricNet) && (
+                <div className={activeMetricNet >= 0 ? 'text-emerald-400 font-semibold' : 'text-rose-400 font-semibold'}>
+                  Active Regime: {activeMetricNet >= 0 ? '+' : '-'}{activeMetricMeta.display} ({fmtUsdMillions(activeMetricNet)})
                 </div>
               )}
               {aheadSummary ? (
@@ -1544,7 +1601,7 @@ export function GexHeatmap3D({
                 </div>
               ) : null}
               <div className="text-slate-400 text-[11px]">
-                Hover spot beacon for Live GEX · Drag to orbit · Scroll to zoom
+                Hover the spot marker for live {activeMetricMeta.label} · Drag to orbit · Scroll to zoom
               </div>
             </div>
           )}
