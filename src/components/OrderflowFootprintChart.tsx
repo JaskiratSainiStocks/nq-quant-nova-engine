@@ -2680,12 +2680,14 @@ export function OrderflowFootprintChart({
       rows: activeGexFeedMode === 'static' ? activeRows : gatedRows,
       delayedRows: activeGexFeedMode === 'static' ? [] : gatedRows,
       staticRows: activeGexFeedMode === 'delayed' ? [] : effStaticBaseline?.gex_levels_top || [],
-      allDelayedRows: gatedRows,
+      // Butterfly slots are bound to their named timeframe, independent of the global GEX display mode.
+      allDelayedRows: effSourceRows,
       allStaticRows: effStaticBaseline?.gex_levels_top || [],
+      // Keep 15m butterfly wall markers on the raw 15m snapshot too; global stabilizers only affect the main overlay.
       allDelayedWalls: {
-        cw: stabilizedDelayedCw ?? gatedCw,
-        pw: stabilizedDelayedPw ?? gatedPw,
-        flip: stabilizedDelayedFlip ?? gatedFlip,
+        cw: effCwInput,
+        pw: effPwInput,
+        flip: effFlipInput,
       },
       allStaticWalls: {
         cw: effStaticBaseline?.call_wall_nq ?? null,
