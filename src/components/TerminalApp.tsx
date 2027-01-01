@@ -1721,10 +1721,10 @@ function DeepGexTerminalApp() {
                           </div>
                         )}
                         {[
-                          { id: 'histgex', label: 'Historical GEX & Vol', active: showHistGex, toggle: () => setShowHistGex((v) => !v) },
-                          { id: '3d', label: '3D GEX Map', active: show3dGex, toggle: () => setShow3dGex((v) => !v) },
-                          { id: 'split', label: 'GEX Profile', active: showGexSplit, toggle: () => setShowGexSplit((v) => !v) },
-                          { id: 'vix', label: 'VIX Correlation', active: showVixCorr, toggle: () => setShowVixCorr((v) => !v) },
+                          { id: 'histgex', label: 'Greek History & Volatility', active: showHistGex, toggle: () => setShowHistGex((v) => !v) },
+                          { id: '3d', label: '3D Greek Map', active: show3dGex, toggle: () => setShow3dGex((v) => !v) },
+                          { id: 'split', label: 'Butterfly Profiles', active: showGexSplit, toggle: () => setShowGexSplit((v) => !v) },
+                          { id: 'vix', label: 'Volatility Correlation', active: showVixCorr, toggle: () => setShowVixCorr((v) => !v) },
                           { id: 'chain', label: 'Options Chain', active: showChain, toggle: () => setShowChain((v) => !v) },
                         ].map((mod) => (
                           <button
@@ -2064,7 +2064,7 @@ function DeepGexTerminalApp() {
                             : 'IV · Vanna · Charm',
                       },
                       {
-                        label: 'Volume',
+                        label: 'Volume Data',
                         days: volumeDays,
                         accent: 'text-amber-300',
                         note: archiveAvail?.volume_earliest_date ? `From ${archiveAvail.volume_earliest_date}` : 'Cboe / options vol',
