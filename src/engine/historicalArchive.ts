@@ -2079,6 +2079,20 @@ export async function buildHistoricalGexTimeline(spec: MarketSpec, days = 365): 
     const vxn = findNearestBefore(cboeVol.vxnByDate, b.date);
     const vvix = findNearestBefore(cboeVol.vvixByDate, b.date);
     const rv20 = rvMap.get(b.date) || 0;
+    const archivedIv = vault && (vault.vxn_proxy || 0) > 0 ? vault.vxn_proxy! : null;
+    const ivPct =
+      archivedIv ??
+      (spec.id === 'NQ' && vxn > 0 ? vxn : spec.id === 'ES' && vix > 0 ? vix : null);
+    const ivSource =
+      archivedIv !== null
+        ? spec.id === 'BTC'
+          ? 'Archived Deribit IV'
+          : 'Archived options IV'
+        : spec.id === 'NQ' && vxn > 0
+          ? 'VXN (QQQ proxy)'
+          : spec.id === 'ES' && vix > 0
+            ? 'VIX (SPX proxy)'
+            : null;
 
     const ref = vault && (vault.vxn_proxy || 0) > 0
       ? { ivPct: vault.vxn_proxy!, label: 'Archive IV' }
@@ -2098,6 +2112,8 @@ export async function buildHistoricalGexTimeline(spec: MarketSpec, days = 365): 
       vxn,
       vvix,
       rv20,
+      iv_pct: ivPct,
+      iv_source: ivSource,
       em_pct: emPct,
       em_points: emPoints,
       upper_1sd: Number((b.c + emPoints).toFixed(2)),
@@ -2126,7 +2142,14 @@ export async function buildHistoricalGexTimeline(spec: MarketSpec, days = 365): 
         vix: lastVault.vix || 0,
         vxn: lastVault.vxn_proxy || 0,
         vvix: 0,
-        rv20: 0,
+        rv20: rvMap.get(vDate) || 0,
+        iv_pct: lastVault.vxn_proxy > 0 ? lastVault.vxn_proxy : null,
+        iv_source:
+          lastVault.vxn_proxy > 0
+            ? spec.id === 'BTC'
+              ? 'Archived Deribit IV'
+              : 'Archived options IV'
+            : null,
         em_pct: 0,
         em_points: Number((lastVault.em_1sd || 0).toFixed(2)),
         upper_1sd: Number(((lastVault.spot || 0) + (lastVault.em_1sd || 0)).toFixed(2)),
