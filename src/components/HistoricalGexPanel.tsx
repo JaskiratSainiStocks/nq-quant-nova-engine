@@ -422,7 +422,7 @@ export function HistoricalGexPanel({
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-              Historical GEX, Volatility &amp; Time-Travel
+              Historical Greeks, Volatility &amp; Replay
             </h2>
             {timeline && (
               <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
@@ -455,7 +455,7 @@ export function HistoricalGexPanel({
               type="datetime-local"
               value={jumpDateInput}
               onChange={(e) => setJumpDateInput(e.target.value)}
-              aria-label={`Jump GEX to historical ${getTimezoneSuffix(timezone)} date and time`}
+              aria-label={`Jump to historical ${getTimezoneSuffix(timezone)} date and time`}
               className="px-2 py-1 rounded border border-[var(--dc-border)] bg-white dark:bg-surface-1 text-[11px] font-mono text-slate-800 dark:text-slate-200"
             />
             <button
@@ -472,7 +472,7 @@ export function HistoricalGexPanel({
                 onClick={() => onSelectReplay(null)}
                 className="px-2.5 py-1 rounded border border-purple-500/50 bg-purple-500/15 text-purple-300 hover:text-white text-[11px] font-medium whitespace-nowrap shrink-0"
               >
-                Back to Live GEX
+                Back to Live Greeks
               </button>
             )}
           </div>
