@@ -412,6 +412,9 @@ function DeepGexTerminalApp() {
   const [cmeNote, setCmeNote] = useState<string>('');
 
   const [snapshot, setSnapshot] = useState<PublicSnapshot | null>(null);
+  const [startupOrderflowReady, setStartupOrderflowReady] = useState(false);
+  const [startupOrderflowAvailable, setStartupOrderflowAvailable] = useState<boolean | null>(null);
+  const [startupError, setStartupError] = useState('');
   const [manualLoading, setManualLoading] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string>('');
   const [archiveSyncNote, setArchiveSyncNote] = useState<string>('');
@@ -793,7 +796,7 @@ function DeepGexTerminalApp() {
         const baseUrl = `/api/live-public-snapshot?symbol=${encodeURIComponent(reqSym)}&gexExpiry=${reqExpiry}`;
         const url = isManual ? `${baseUrl}&force=1` : baseUrl;
         const res = await guardedFetch(url, { signal: controller.signal }, { bypassCooldown: isManual });
-        if (!res) return;
+        if (!res) { setStartupError('Market snapshot could not be loaded.'); return; }
         if (!res.ok) {
           const text = await res.text().catch(() => '');
           let errMsg = `HTTP ${res.status}`;
@@ -811,7 +814,9 @@ function DeepGexTerminalApp() {
         const data: PublicSnapshot = await res.json();
         if (activeSymbolRef.current !== reqSym) return;
         applySnapshotPayload(data, false);
+        setStartupError('');
       } catch (err) {
+        setStartupError(err instanceof Error ? err.message : 'Unable to load market snapshot');
         if (isManual) {
           const aborted = err instanceof DOMException && err.name === 'AbortError';
           setErrorMsg(aborted ? 'Snapshot request timed out. Please retry.' : err instanceof Error ? err.message : 'Unable to load snapshot');
@@ -829,6 +834,23 @@ function DeepGexTerminalApp() {
     lastSseMsgAtRef.current = 0;
     void fetchSnapshot(false);
   }, [fetchSnapshot]);
+
+  useEffect(() => {
+    let active = true;
+    const controller = new AbortController();
+    setStartupOrderflowReady(false);
+    setStartupOrderflowAvailable(null);
+    const timeout = setTimeout(() => controller.abort(), 20_000);
+    void fetch(`/api/orderflow/candles?symbol=${encodeURIComponent(selectedSymbol)}&timeframe=1m&limit=5`, { signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const payload = await response.json() as { candles?: unknown[]; rows?: unknown[] };
+        if (active) setStartupOrderflowAvailable((payload.candles?.length ?? payload.rows?.length ?? 0) > 0);
+      })
+      .catch(() => { if (active) setStartupOrderflowAvailable(false); })
+      .finally(() => { clearTimeout(timeout); if (active) setStartupOrderflowReady(true); });
+    return () => { active = false; clearTimeout(timeout); controller.abort(); };
+  }, [selectedSymbol]);
 
   // Real-time SSE stream for instant WebSocket push updates
   useEffect(() => {
@@ -1071,6 +1093,24 @@ function DeepGexTerminalApp() {
   const orderflowAbsorptions = snapshot?.orderflow?.absorptions || [];
   const underlyingSpot = snapshot?.dealer_exposure?.spot_used || snapshot?.spots?.QQQ?.price || 0;
   const mappedSpot = snapshot?.spots?.NQ?.price || 0;
+
+  const startupSnapshotReady = Boolean(snapshot && snapshot.active_symbol === selectedSymbol && snapshot.generated_at_iso && snapshot.dealer_exposure && snapshot.orderflow && Array.isArray(snapshot.chain_sample) && Array.isArray(snapshot.gex_levels_top));
+  if (!startupSnapshotReady || !startupOrderflowReady) {
+    const waitingForSnapshot = !startupSnapshotReady;
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-surface-0 p-6 text-slate-100">
+        <div className="w-full max-w-md rounded-xl border border-line bg-surface-1 p-6 shadow-2xl">
+          <div className="mb-5 flex items-center gap-3"><BrandMark /><div><h1 className="text-sm font-bold tracking-wide">Loading DataCharts</h1><p className="text-[11px] text-slate-400">Preparing {selectedSymbol} market data</p></div></div>
+          <div className="space-y-3 text-xs">
+            <div className="flex items-center justify-between"><span>Greeks and market snapshot</span><span className={waitingForSnapshot ? 'text-violet-300' : 'text-emerald-300'}>{waitingForSnapshot ? 'Loading…' : 'Ready'}</span></div>
+            <div className="flex items-center justify-between"><span>Orderflow candles</span><span className={startupOrderflowReady ? (startupOrderflowAvailable ? 'text-emerald-300' : 'text-amber-300') : 'text-violet-300'}>{startupOrderflowReady ? (startupOrderflowAvailable ? 'Ready' : 'No data available') : 'Loading…'}</span></div>
+            {startupError && <p className="rounded border border-rose-500/30 bg-rose-500/5 p-2 text-rose-300">{startupError}</p>}
+            {startupError && <button type="button" onClick={() => { setStartupError(''); void fetchSnapshot(true); }} className="w-full rounded border border-violet-400/40 px-3 py-2 font-semibold text-violet-200 hover:bg-violet-400/10">Retry loading</button>}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="flex min-h-screen flex-col pb-20 text-slate-900 dark:text-slate-100 lg:pb-0 lg:pl-[92px]">
