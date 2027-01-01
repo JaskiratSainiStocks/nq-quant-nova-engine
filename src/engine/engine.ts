@@ -656,6 +656,10 @@ function computeExposureAggregate(
       putGex: number;
       callDex: number;
       putDex: number;
+      callVanna: number;
+      putVanna: number;
+      callCharm: number;
+      putCharm: number;
       vanna: number;
       charm: number;
       speed: number;
@@ -683,6 +687,10 @@ function computeExposureAggregate(
       putOi: number;
       netGex: number;
       netDex: number;
+      netVanna: number;
+      netCharm: number;
+      netVega: number;
+      netTheta: number;
       ivSum: number;
       ivCnt: number;
     }
@@ -748,6 +756,10 @@ function computeExposureAggregate(
       putGex: 0,
       callDex: 0,
       putDex: 0,
+      callVanna: 0,
+      putVanna: 0,
+      callCharm: 0,
+      putCharm: 0,
       vanna: 0,
       charm: 0,
       speed: 0,
@@ -771,10 +783,14 @@ function computeExposureAggregate(
       b.callOi += effOi;
       b.callGex += gexContribution;
       b.callDex += dexContribution;
+      b.callVanna += vannaContribution;
+      b.callCharm += charmContribution;
     } else {
       b.putOi += effOi;
       b.putGex += gexContribution;
       b.putDex += dexContribution;
+      b.putVanna += vannaContribution;
+      b.putCharm += charmContribution;
     }
     b.gex += gexContribution;
     b.dex += dexContribution;
@@ -800,6 +816,10 @@ function computeExposureAggregate(
         putOi: 0,
         netGex: 0,
         netDex: 0,
+        netVanna: 0,
+        netCharm: 0,
+        netVega: 0,
+        netTheta: 0,
         ivSum: 0,
         ivCnt: 0,
       };
@@ -807,6 +827,10 @@ function computeExposureAggregate(
       else cell.putOi += effOi;
       cell.netGex += gexContribution;
       cell.netDex += dexContribution;
+      cell.netVanna += vannaContribution;
+      cell.netCharm += charmContribution;
+      cell.netVega += vegaContribution;
+      cell.netTheta += thetaContribution;
       if (row.iv > 0) {
         cell.ivSum += row.iv;
         cell.ivCnt += 1;
@@ -847,6 +871,10 @@ function computeExposureAggregate(
       put_gex: Number(b.putGex.toFixed(2)),
       call_dex: Number(b.callDex.toFixed(2)),
       put_dex: Number(b.putDex.toFixed(2)),
+      call_vanna: Number(b.callVanna.toFixed(2)),
+      put_vanna: Number(b.putVanna.toFixed(2)),
+      call_charm: Number(b.callCharm.toFixed(2)),
+      put_charm: Number(b.putCharm.toFixed(2)),
       vanna: Number(b.vanna.toFixed(2)),
       charm: Number(b.charm.toFixed(2)),
       speed: Number(b.speed.toFixed(2)),
@@ -905,6 +933,10 @@ function computeExposureAggregate(
       put_oi: Math.round(cell.putOi),
       net_gex: Number(cell.netGex.toFixed(2)),
       net_dex: Number(cell.netDex.toFixed(2)),
+      net_vanna: Number(cell.netVanna.toFixed(2)),
+      net_charm: Number(cell.netCharm.toFixed(2)),
+      net_vega: Number(cell.netVega.toFixed(2)),
+      net_theta: Number(cell.netTheta.toFixed(2)),
       iv: cell.ivCnt > 0 ? Number((cell.ivSum / cell.ivCnt).toFixed(4)) : 0,
     }));
 
