@@ -25,6 +25,14 @@ interface FeedProfileData {
   gammaFlipNq: number | null;
 }
 
+const EMPTY_STATIC_FEED: FeedProfileData = {
+  rows: [],
+  surface: [],
+  callWallNq: null,
+  putWallNq: null,
+  gammaFlipNq: null,
+};
+
 interface GexProfileChartProps {
   rows: GexStrikeRow[];
   surface?: GexSurfacePoint[];
@@ -827,8 +835,9 @@ export function GexProfileChart({
     [delayedData, fallbackFeed, dteHorizon, nqSpot],
   );
   const resolvedStatic = useMemo(
-    () => applyHorizon(staticData || fallbackFeed, dteHorizon, nqSpot),
-    [staticData, fallbackFeed, dteHorizon, nqSpot],
+    // A missing daily snapshot stays empty; never reuse the currently displayed 15m/replay rows.
+    () => applyHorizon(staticData ?? EMPTY_STATIC_FEED, dteHorizon, nqSpot),
+    [staticData, dteHorizon, nqSpot],
   );
 
   const buildSlotItems = (slotId: ButterflyCloudId, rowCount: number): ButterflyRowItem[] => {
