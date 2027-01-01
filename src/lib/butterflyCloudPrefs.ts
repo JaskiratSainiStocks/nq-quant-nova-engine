@@ -3,6 +3,10 @@ export type ButterflyCloudId =
   | '15m_dex'
   | 'daily_gex'
   | 'daily_dex'
+  | '15m_vex'
+  | 'daily_vex'
+  | '15m_cex'
+  | 'daily_cex'
   | 'volume_delta'
   | 'iv_walls';
 export type ButterflyCloudSlot = ButterflyCloudId | 'none';
@@ -108,7 +112,7 @@ export interface ButterflyCloudOption {
   label: string;
   shortLabel: string;
   feed: '15m' | 'daily' | 'volume_delta' | 'chain_iv';
-  metric: 'gex' | 'dex' | 'vp_delta' | 'iv';
+  metric: 'gex' | 'dex' | 'vex' | 'cex' | 'vp_delta' | 'iv';
   description: string;
 }
 
@@ -146,6 +150,38 @@ export const BUTTERFLY_CLOUD_OPTIONS: ButterflyCloudOption[] = [
     description: 'Static OI daily delta exposure (-Δ | +Δ | Net)',
   },
   {
+    id: '15m_vex',
+    label: '15m VEX',
+    shortLabel: '15m VEX',
+    feed: '15m',
+    metric: 'vex',
+    description: '15-minute vanna exposure by strike (Put | Call | Net)',
+  },
+  {
+    id: 'daily_vex',
+    label: 'Daily VEX',
+    shortLabel: 'Daily VEX',
+    feed: 'daily',
+    metric: 'vex',
+    description: 'Daily open-interest vanna exposure by strike (Put | Call | Net)',
+  },
+  {
+    id: '15m_cex',
+    label: '15m CEX',
+    shortLabel: '15m CEX',
+    feed: '15m',
+    metric: 'cex',
+    description: '15-minute charm exposure by strike (Put | Call | Net)',
+  },
+  {
+    id: 'daily_cex',
+    label: 'Daily CEX',
+    shortLabel: 'Daily CEX',
+    feed: 'daily',
+    metric: 'cex',
+    description: 'Daily open-interest charm exposure by strike (Put | Call | Net)',
+  },
+  {
     id: 'volume_delta',
     label: 'Volume / Delta',
     shortLabel: 'VP/Δ',
@@ -173,6 +209,10 @@ export function isButterflyCloudId(val: unknown): val is ButterflyCloudId {
     val === '15m_dex' ||
     val === 'daily_gex' ||
     val === 'daily_dex' ||
+    val === '15m_vex' ||
+    val === 'daily_vex' ||
+    val === '15m_cex' ||
+    val === 'daily_cex' ||
     val === 'volume_delta' ||
     val === 'iv_walls'
   );
