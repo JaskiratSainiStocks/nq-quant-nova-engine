@@ -168,7 +168,7 @@ export function HistoricalGexPanel({
     const gridCol = isDark ? 'rgba(148,163,184, 0.1)' : 'rgba(8,11,18, 0.08)';
     const textMuted = isDark ? '#66718C' : '#66718C';
     const spotLineCol = isDark ? '#8FA8FF' : '#5B74F0';
-    const volLineCol = isDark ? '#FFB84D' : '#E89A2B';
+
     const emBandCol = isDark ? 'rgba(143,168,255, 0.12)' : 'rgba(91,116,240, 0.12)';
 
     ctx.fillStyle = bgCol;
