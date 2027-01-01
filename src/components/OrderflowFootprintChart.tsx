@@ -343,6 +343,23 @@ function getColorwaySpec(id: CandleColorway): ColorwaySpec {
   return CANDLE_COLORWAYS.find((c) => c.id === id) || CANDLE_COLORWAYS[0];
 }
 
+type ButterflyExposureMetric = 'gex' | 'dex' | 'vex' | 'cex';
+function getButterflyExposureValues(
+  row: GexStrikeRow,
+  metric: ButterflyExposureMetric,
+): { put: number | null; call: number | null; net: number } {
+  if (metric === 'gex') {
+    return { put: typeof row.put_gex === 'number' ? row.put_gex : null, call: typeof row.call_gex === 'number' ? row.call_gex : null, net: row.gex };
+  }
+  if (metric === 'dex') {
+    return { put: typeof row.put_dex === 'number' ? row.put_dex : null, call: typeof row.call_dex === 'number' ? row.call_dex : null, net: row.dex };
+  }
+  if (metric === 'vex') {
+    return { put: typeof row.put_vanna === 'number' ? row.put_vanna : null, call: typeof row.call_vanna === 'number' ? row.call_vanna : null, net: row.vanna ?? 0 };
+  }
+  return { put: typeof row.put_charm === 'number' ? row.put_charm : null, call: typeof row.call_charm === 'number' ? row.call_charm : null, net: row.charm ?? 0 };
+}
+
 function distPointToSegment(px: number, py: number, x1: number, y1: number, x2: number, y2: number): number {
   const dx = x2 - x1;
   const dy = y2 - y1;
@@ -4110,14 +4127,13 @@ export function OrderflowFootprintChart({
       const meta = getButterflyCloudMeta(id);
       const rawRows = meta.feed === 'daily' ? liveGexContext.allStaticRows : liveGexContext.allDelayedRows;
       const walls = meta.feed === 'daily' ? liveGexContext.allStaticWalls : liveGexContext.allDelayedWalls;
-      const metric = meta.metric as 'gex' | 'dex';
+      const metric = meta.metric as ButterflyExposureMetric;
       const byStrikeKey = new Map<number, { strikeKey: number; strike: number; nqStrike: number; row: GexStrikeRow; isKey: boolean }>();
       for (const r of rawRows) {
         if (!Number.isFinite(r.strike) || !Number.isFinite(r.nq_strike)) continue;
-        const net = metric === 'gex' ? r.gex : r.dex;
-        const putV = metric === 'gex' ? (typeof r.put_gex === 'number' ? r.put_gex : 0) : (typeof r.put_dex === 'number' ? r.put_dex : 0);
-        const callV = metric === 'gex' ? (typeof r.call_gex === 'number' ? r.call_gex : 0) : (typeof r.call_dex === 'number' ? r.call_dex : 0);
-        if (!Number.isFinite(net) || (Math.abs(net) < 1e-6 && Math.abs(putV) < 1e-6 && Math.abs(callV) < 1e-6)) continue;
+        const { net, put: putV, call: callV } = getButterflyExposureValues(r, metric);
+        const sideMagnitude = Math.abs(putV || 0) + Math.abs(callV || 0);
+        if (!Number.isFinite(net) || (Math.abs(net) < 1e-6 && sideMagnitude < 1e-6)) continue;
         const strikeKey = Math.round(r.strike * 100);
         const isKey =
           (walls.cw !== null && Math.abs(r.nq_strike - walls.cw) <= wallTol) ||
@@ -4154,9 +4170,7 @@ export function OrderflowFootprintChart({
       let maxAbs = 1;
       for (const item of scaleRows) {
         const r = item.row;
-        const putV = metric === 'gex' ? (typeof r.put_gex === 'number' ? r.put_gex : null) : (typeof r.put_dex === 'number' ? r.put_dex : null);
-        const callV = metric === 'gex' ? (typeof r.call_gex === 'number' ? r.call_gex : null) : (typeof r.call_dex === 'number' ? r.call_dex : null);
-        const netV = metric === 'gex' ? r.gex : r.dex;
+        const { put: putV, call: callV, net: netV } = getButterflyExposureValues(r, metric);
         if (putV !== null) maxAbs = Math.max(maxAbs, Math.abs(putV));
         if (callV !== null) maxAbs = Math.max(maxAbs, Math.abs(callV));
         maxAbs = Math.max(maxAbs, Math.abs(netV));
@@ -8651,9 +8665,7 @@ export function OrderflowFootprintChart({
             ctx.fillRect(zeroX - halfW, gy - hoverBandH * 0.5, halfW * 2, hoverBandH);
           }
 
-          const putV = metric === 'gex' ? (typeof r.put_gex === 'number' ? r.put_gex : null) : (typeof r.put_dex === 'number' ? r.put_dex : null);
-          const callV = metric === 'gex' ? (typeof r.call_gex === 'number' ? r.call_gex : null) : (typeof r.call_dex === 'number' ? r.call_dex : null);
-          const netV = metric === 'gex' ? r.gex : r.dex;
+          const { put: putV, call: callV, net: netV } = getButterflyExposureValues(r, metric);
           const minDrawVal = maxAbs * 0.001;
 
           ctx.globalAlpha = isHovBar ? 1 : 0.96;
