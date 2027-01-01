@@ -609,13 +609,9 @@ export function OrderflowView({
     setCandles((prev) => {
       if (!prev.length) return prev;
       const tail = prev[prev.length - 1];
-      const isLongCal = tf === '1d' || tf === '1w' || tf === '1M';
-      if (!isLongCal && bucketStart > tail.t && bucketStart - tail.t <= stepMs * 1.5) {
+      if (bucketStart > tail.t && bucketStart - tail.t <= stepMs * 1.5) {
         const rawOpen = firstTradePx > 0 ? firstTradePx : curSpot;
-        const newOpen =
-          tail.c > 0 && Math.abs(rawOpen - tail.c) / Math.max(tail.c, 1) <= 0.004
-            ? tail.c
-            : rawOpen;
+        const newOpen = rawOpen;
         const addedUsd = newBuyUsd + newSellUsd;
         const nextLevels = mergeTailLevels([]);
         const newBar: OrderflowCandle = {
