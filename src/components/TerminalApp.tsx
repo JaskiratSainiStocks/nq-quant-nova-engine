@@ -2399,7 +2399,7 @@ function DeepGexTerminalApp() {
                         activeTab,
                         selectedSymbol,
                         timezone,
-                        online: navigator.onLine,
+                        online: typeof navigator !== 'undefined' ? navigator.onLine : null,
                         sourceCheckRunning: extFreshnessLoading,
                         externalSources: extFreshness?.sources ?? [],
                         archiveCoverage: archiveAvail,
@@ -2414,7 +2414,7 @@ function DeepGexTerminalApp() {
                             return bytes;
                           } catch { return null; }
                         })(),
-                        browser: navigator.userAgent,
+                        browser: typeof navigator !== 'undefined' ? navigator.userAgent : 'Unavailable',
                       };
                       const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' });
                       const url = URL.createObjectURL(blob);
@@ -2431,7 +2431,7 @@ function DeepGexTerminalApp() {
                 </div>
                 <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 text-xs">
                   {[
-                    ['Network', navigator.onLine ? 'Online' : 'Offline'],
+                    ['Network', typeof navigator !== 'undefined' ? (navigator.onLine ? 'Online' : 'Offline') : 'Unavailable'],
                     ['Current market', selectedSymbol],
                     ['Time zone', timezone],
                     ['Source status', extFreshnessLoading ? 'Checking' : extFreshness ? 'Loaded' : 'Not checked'],
