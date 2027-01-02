@@ -1791,6 +1791,20 @@ export function BacktestingWorkspace({
     [runs, activeRunId],
   );
 
+  const chronologicalHoldout = useMemo(() => {
+    if (!activeRun || activeRun.trades.length < 2) return null;
+    const ordered = [...activeRun.trades].sort((a, b) => a.entryTime - b.entryTime);
+    const cut = Math.max(1, Math.min(ordered.length - 1, Math.floor(ordered.length * 0.7)));
+    const summarize = (trades: BacktestTrade[]) => {
+      const net = trades.reduce((sum, trade) => sum + trade.pnlDollars, 0);
+      const wins = trades.filter((trade) => trade.pnlDollars > 0).length;
+      const grossWin = trades.reduce((sum, trade) => sum + Math.max(0, trade.pnlDollars), 0);
+      const grossLoss = Math.abs(trades.reduce((sum, trade) => sum + Math.min(0, trade.pnlDollars), 0));
+      return { count: trades.length, net, winRate: (wins / trades.length) * 100, profitFactor: grossLoss ? grossWin / grossLoss : null };
+    };
+    return { train: summarize(ordered.slice(0, cut)), holdout: summarize(ordered.slice(cut)), cutoff: ordered[cut].entryTime };
+  }, [activeRun]);
+
   // Per-session journal updater (strictly scoped to the selected BacktestRunResult, never combined across sessions)
   const updateTradeJournalInActiveRun = useCallback(
     (tradeId: string, patch: { setupTag?: string; note?: string }) => {
@@ -3540,6 +3554,30 @@ export function BacktestingWorkspace({
                   </button>
                 </div>
               </div>
+
+              {chronologicalHoldout && (
+                <div className="dc-panel p-4 space-y-3">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <h3 className="text-xs font-semibold text-slate-100 uppercase tracking-wider">Chronological Holdout Report</h3>
+                      <p className="mt-1 text-[11px] text-slate-400">Saved trades split 70/30 by entry time · holdout begins {formatZoneStamp(chronologicalHoldout.cutoff, timezone)}</p>
+                    </div>
+                    <span className="text-[10px] text-amber-300">Trade-outcome split; strategy code was not rerun</span>
+                  </div>
+                  <div className="grid gap-3 md:grid-cols-2">
+                    {([{ label: 'Earlier sample · 70%', value: chronologicalHoldout.train }, { label: 'Later holdout · 30%', value: chronologicalHoldout.holdout }] as const).map(({ label, value }) => (
+                      <div key={label} className="dc-subpanel rounded p-3">
+                        <div className="mb-2 text-xs font-medium text-slate-200">{label} <span className="text-slate-500">({value.count} trades)</span></div>
+                        <div className="grid grid-cols-3 gap-2 text-[11px]">
+                          <div><div className="text-slate-500">Net P&amp;L</div><div className={value.net >= 0 ? 'text-emerald-300' : 'text-rose-300'}>{fmtSignedDollars(value.net)}</div></div>
+                          <div><div className="text-slate-500">Win rate</div><div className="text-slate-200">{value.winRate.toFixed(1)}%</div></div>
+                          <div><div className="text-slate-500">Profit factor</div><div className="text-slate-200">{value.profitFactor === null ? '∞' : value.profitFactor.toFixed(2)}</div></div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {/* Primary Requested Metrics Grid */}
               <div className="dc-panel overflow-hidden">
