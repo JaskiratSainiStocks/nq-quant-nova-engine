@@ -9,6 +9,9 @@ import {
   DEFAULT_MARKET_FEED_BUTTERFLY_CLOUDS,
   readLocalMarketFeedButterflyClouds,
   writeLocalMarketFeedButterflyClouds,
+  DEFAULT_GREEKS_BUTTERFLY_CLOUDS,
+  readLocalGreeksButterflyClouds,
+  writeLocalGreeksButterflyClouds,
   sanitizeButterflyCloudList,
   readLocalVpButterflyTfs,
   sanitizeVpButterflyTfTuple,
@@ -962,20 +965,24 @@ export function GexProfileChart({
     }
   };
 
-  const [localMarketFeedClouds, setLocalMarketFeedClouds] = useState<ButterflyCloudId[]>(() => {
-    const saved = sanitizeButterflyCloudList(cloudPrefs?.marketFeedButterflyClouds, 10);
-    return saved ?? readLocalMarketFeedButterflyClouds() ?? DEFAULT_MARKET_FEED_BUTTERFLY_CLOUDS;
+  const cloudListPrefKey = maxClouds > 3 ? 'greeksButterflyClouds' : 'marketFeedButterflyClouds';
+  const [localCloudList, setLocalCloudList] = useState<ButterflyCloudId[]>(() => {
+    const saved = sanitizeButterflyCloudList(cloudPrefs?.[cloudListPrefKey], 10);
+    if (saved) return saved;
+    return maxClouds > 3
+      ? readLocalGreeksButterflyClouds() ?? DEFAULT_GREEKS_BUTTERFLY_CLOUDS
+      : readLocalMarketFeedButterflyClouds() ?? DEFAULT_MARKET_FEED_BUTTERFLY_CLOUDS;
   });
   const [localCloudListEdited, setLocalCloudListEdited] = useState(false);
   useEffect(() => {
-    const saved = sanitizeButterflyCloudList(cloudPrefs?.marketFeedButterflyClouds, 10);
+    const saved = sanitizeButterflyCloudList(cloudPrefs?.[cloudListPrefKey], 10);
     if (saved) {
-      setLocalMarketFeedClouds(saved);
+      setLocalCloudList(saved);
       setLocalCloudListEdited(false);
     }
-  }, [cloudPrefs?.marketFeedButterflyClouds]);
+  }, [cloudPrefs?.[cloudListPrefKey], cloudListPrefKey]);
   const activeCloudIds: ButterflyCloudId[] = maxClouds > 3
-    ? (localCloudListEdited ? localMarketFeedClouds : sanitizeButterflyCloudList(cloudPrefs?.marketFeedButterflyClouds, maxClouds) ?? localMarketFeedClouds).slice(0, maxClouds)
+    ? (localCloudListEdited ? localCloudList : sanitizeButterflyCloudList(cloudPrefs?.[cloudListPrefKey], maxClouds) ?? localCloudList).slice(0, maxClouds)
     : getActiveCloudIds(activePair);
   const requestedVpTimeframes = activeCloudIds.some((slot) => slot === 'volume_delta') ? [sharedVpTimeframe] : [];
   const requestedVpTimeframesKey = requestedVpTimeframes.map(timeframeKey).join(',');
@@ -1022,10 +1029,15 @@ export function GexProfileChart({
 
   const handleCloudListChange = (next: ButterflyCloudId[]) => {
     const limited = next.filter(isButterflyCloudId).slice(0, Math.min(10, maxClouds));
-    setLocalMarketFeedClouds(limited);
+    setLocalCloudList(limited);
     setLocalCloudListEdited(true);
-    writeLocalMarketFeedButterflyClouds(limited);
-    onCloudPrefsChange?.({ marketFeedButterflyClouds: limited });
+    if (maxClouds > 3) {
+      writeLocalGreeksButterflyClouds(limited);
+      onCloudPrefsChange?.({ greeksButterflyClouds: limited });
+    } else {
+      writeLocalMarketFeedButterflyClouds(limited);
+      onCloudPrefsChange?.({ marketFeedButterflyClouds: limited });
+    }
   };
 
   const fallbackFeed = useMemo<FeedProfileData>(
