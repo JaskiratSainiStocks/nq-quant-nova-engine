@@ -14,6 +14,7 @@ import { GexHeatmap3D } from './GexHeatmap3D';
 import { GexProfileChart } from './GexProfileChart';
 import { HistoricalGexPanel } from './HistoricalGexPanel';
 import { OptionsChainMatrix } from './OptionsChainMatrix';
+import { OptionsAnalyticsPanel } from './OptionsAnalyticsPanel';
 import { VixCorrelationChart } from './VixCorrelationChart';
 
 export interface GreeksWorkspaceProps {
@@ -66,6 +67,7 @@ export function GreeksWorkspace({
   const [showBasisTracker, setShowBasisTracker] = useState<boolean>(true);
   const [showVixCorr, setShowVixCorr] = useState<boolean>(false);
   const [showChain, setShowChain] = useState<boolean>(false);
+  const [showOptionsAnalytics, setShowOptionsAnalytics] = useState<boolean>(false);
 
   const hasStrikeReplay = Boolean(historicalGexReplay && historicalGexReplay.gex_levels_top.length > 0);
   const correlatedGex = useMemo(() => resolveActiveGexView(snapshot, gexFeedMode), [snapshot, gexFeedMode]);
@@ -317,6 +319,7 @@ export function GreeksWorkspace({
                 { label: 'Greek History & Volatility', active: showHistGex, toggle: () => setShowHistGex((v) => !v) },
                 { label: 'Volatility Correlation', active: showVixCorr, toggle: () => setShowVixCorr((v) => !v) },
                 { label: 'Options Chain', active: showChain, toggle: () => setShowChain((v) => !v) },
+                { label: 'Options Analytics', active: showOptionsAnalytics, toggle: () => setShowOptionsAnalytics((v) => !v) },
               ].map((m) => (
                 <button
                   key={m.label}
@@ -424,6 +427,8 @@ export function GreeksWorkspace({
           liveAssetIvPct={snapshot?.volatility.vxn_proxy || 0}
         />
       )}
+
+      {showOptionsAnalytics && <OptionsAnalyticsPanel chain={snapshot?.chain_sample || []} symbol={symbol} spot={underlyingSpot || mappedSpot} />}
 
       {showChain && (
         <OptionsChainMatrix
