@@ -1760,6 +1760,7 @@ export function OrderflowFootprintChart({
   const [magnetEnabled, setMagnetEnabled] = useState<boolean>(() => Boolean(savedPrefs.magnetEnabled));
   const [drawColor, setDrawColor] = useState<string>('#C4B5FD');
   const [drawings, setDrawings] = useState<ChartDrawing[]>([]);
+  const [redoDrawings, setRedoDrawings] = useState<ChartDrawing[]>([]);
   const [draftDrawing, setDraftDrawing] = useState<ChartDrawing | null>(null);
   const [selectedObject, setSelectedObject] = useState<SelectedChartObject>(null);
   const selectedDrawingId = selectedObject?.kind === 'drawing' ? selectedObject.id : null;
@@ -8113,7 +8114,7 @@ export function OrderflowFootprintChart({
     }
 
     // 5. User Drawings & Measure Tool Overlay
-    const allDrawingsToRender = draftDrawing ? [...drawings, draftDrawing] : drawings;
+    const allDrawingsToRender = (draftDrawing ? [...drawings, draftDrawing] : drawings).filter((drawing) => drawing.visible !== false);
     for (const drw of allDrawingsToRender) {
       const isSelected = drw.id === selectedDrawingId;
       ctx.save();
@@ -10188,7 +10189,7 @@ export function OrderflowFootprintChart({
     // Priority 1b: Interactive drag handles on Long / Short Position & selected Drawings in pan mode
     if (activeTool === 'pan') {
       const selDrwObj = selectedDrawingId ? drawings.find((d) => d.id === selectedDrawingId) : undefined;
-      if (selDrwObj && selDrwObj.type !== 'long_pos' && selDrwObj.type !== 'short_pos') {
+      if (selDrwObj && !selDrwObj.locked && selDrwObj.visible !== false && selDrwObj.type !== 'long_pos' && selDrwObj.type !== 'short_pos') {
         let selMode: typeof dragStateRef.current.mode = 'none';
         if (selDrwObj.type === 'hline') {
           if (Math.abs(y - priceToY(selDrwObj.p1)) <= 8) {
@@ -10253,10 +10254,11 @@ export function OrderflowFootprintChart({
         }
       }
 
-      const posDrawings = drawings.filter((d) => (d.type === 'long_pos' || d.type === 'short_pos') && d.t2 !== undefined && d.p2 !== undefined && d.p3 !== undefined);
+      const posDrawings = drawings.filter((d) => d.visible !== false && (d.type === 'long_pos' || d.type === 'short_pos') && d.t2 !== undefined && d.p2 !== undefined && d.p3 !== undefined);
       // Prefer currently selected position first, then top-most
       const orderedPos = [...posDrawings].sort((a, b) => (a.id === selectedDrawingId ? -1 : b.id === selectedDrawingId ? 1 : 0));
       for (const drw of orderedPos) {
+        if (drw.locked) continue;
         const x1 = tsToX(drw.t1);
         const x2 = Math.max(x1 + 36, tsToX(drw.t2!));
         const midX = x1 + (x2 - x1) * 0.5;
@@ -10341,6 +10343,7 @@ export function OrderflowFootprintChart({
           p3,
           color: activeTool === 'long_pos' ? '#A78BFA' : '#A78BFA',
         };
+        setRedoDrawings([]);
         setDrawings((prev) => [...prev, created]);
         setSelectedObject({ kind: 'drawing', id: created.id });
         setActiveTool('pan');
@@ -10355,6 +10358,7 @@ export function OrderflowFootprintChart({
           p1: clickPrice,
           color: drawColor,
         };
+        setRedoDrawings([]);
         setDrawings((prev) => [...prev, created]);
         setSelectedObject({ kind: 'drawing', id: created.id });
         setActiveTool('pan');
@@ -10373,6 +10377,7 @@ export function OrderflowFootprintChart({
         });
       } else {
         const finalized: ChartDrawing = { ...draftDrawing, t2: clickTs, p2: clickPrice };
+        setRedoDrawings([]);
         setDrawings((prev) => [...prev, finalized]);
         setDraftDrawing(null);
         if (activeTool !== 'measure') {
@@ -10386,6 +10391,7 @@ export function OrderflowFootprintChart({
     const hitTestDrawingAt = (hx: number, hy: number): string | null => {
       for (let i = drawings.length - 1; i >= 0; i--) {
         const drw = drawings[i];
+        if (drw.visible === false) continue;
         if (drw.type === 'hline' && Math.abs(hy - priceToY(drw.p1)) <= 6) {
           return drw.id;
         } else if (drw.type === 'avwap') {
@@ -10713,7 +10719,7 @@ export function OrderflowFootprintChart({
       }
       if (!nextDrwCur) {
         for (const drw of drawings) {
-          if ((drw.type !== 'long_pos' && drw.type !== 'short_pos') || drw.t2 === undefined || drw.p2 === undefined || drw.p3 === undefined) continue;
+          if (drw.locked || drw.visible === false || (drw.type !== 'long_pos' && drw.type !== 'short_pos') || drw.t2 === undefined || drw.p2 === undefined || drw.p3 === undefined) continue;
           const x1 = tsToX(drw.t1);
           const x2 = Math.max(x1 + 36, tsToX(drw.t2));
           const midX = x1 + (x2 - x1) * 0.5;
@@ -12739,15 +12745,32 @@ export function OrderflowFootprintChart({
                   </div>
                 </div>
 
+                {drawings.length > 0 && (
+                  <div className="mt-2 border-t border-line pt-2">
+                    <div className="mb-1 text-[9px] font-semibold uppercase tracking-wide text-slate-500">Drawing visibility and lock</div>
+                    <div className="max-h-32 space-y-1 overflow-auto">
+                      {drawings.map((drawing, index) => (
+                        <div key={drawing.id} className="flex items-center justify-between gap-2 rounded border border-line bg-surface-1 px-2 py-1 text-[10px]">
+                          <button type="button" onClick={() => setSelectedObject({ kind: 'drawing', id: drawing.id })} className="min-w-0 flex-1 truncate text-left text-slate-300 hover:text-white">{index + 1}. {drawing.type.replaceAll('_', ' ')}</button>
+                          <button type="button" onClick={() => setDrawings((prev) => prev.map((item) => item.id === drawing.id ? { ...item, visible: item.visible === false } : item))} className="rounded border border-line px-1.5 py-0.5 text-slate-400 hover:text-white">{drawing.visible === false ? 'Show' : 'Hide'}</button>
+                          <button type="button" onClick={() => setDrawings((prev) => prev.map((item) => item.id === drawing.id ? { ...item, locked: !item.locked } : item))} className="rounded border border-line px-1.5 py-0.5 text-slate-400 hover:text-white">{drawing.locked ? 'Unlock' : 'Lock'}</button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
                 <div className="border-t border-line pt-1.5 grid grid-cols-2 gap-1">
                   <button
                     type="button"
                     disabled={!drawings.length}
-                    onClick={() => setDrawings((prev) => prev.slice(0, -1))}
+                    onClick={() => setDrawings((prev) => { const removed = prev[prev.length - 1]; if (removed) setRedoDrawings((stack) => [...stack, removed]); return prev.slice(0, -1); })}
                     className="inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded bg-surface-3 text-slate-300 hover:bg-surface-4 disabled:opacity-30"
                   >
                     <Undo2 className="w-3 h-3" />
                     <span>Undo</span>
+                  </button>
+                  <button type="button" disabled={!redoDrawings.length} onClick={() => setRedoDrawings((stack) => { const restored = stack[stack.length - 1]; if (restored) setDrawings((prev) => [...prev, restored]); return stack.slice(0, -1); })} className="inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded bg-surface-3 text-slate-300 hover:bg-surface-4 disabled:opacity-30">
+                    <span>Redo</span>
                   </button>
                   <button
                     type="button"
@@ -13525,7 +13548,8 @@ export function OrderflowFootprintChart({
                           ...(selDrw.p2 !== undefined ? { p2: selDrw.p2 + tickNudge * 4 } : {}),
                           ...(selDrw.p3 !== undefined ? { p3: selDrw.p3 + tickNudge * 4 } : {}),
                         };
-                        setDrawings((prev) => [...prev, cloned]);
+                        setRedoDrawings([]);
+        setDrawings((prev) => [...prev, cloned]);
                         setSelectedObject({ kind: 'drawing', id: cloneId });
                       }}
                       className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-line bg-surface-3 text-slate-200 hover:border-sky-500/60 hover:text-sky-300"
