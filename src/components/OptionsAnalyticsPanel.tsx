@@ -199,7 +199,7 @@ export function OptionsAnalyticsPanel({ chain, symbol, spot }: OptionsAnalyticsP
         const observations = spotHistory.slice(-21);
         const returns = observations.slice(1).map((sample, index) => Math.log(sample.spot / observations[index].spot));
         const variance = returns.reduce((sum, value) => sum + value * value, 0) / returns.length;
-        return Math.sqrt(variance * 252);
+        return Math.sqrt(variance * (symbol.toUpperCase().includes('BTC') ? 365 : 252));
       })()
     : null;
   const ivRvSpread = currentIv !== null && realizedVol20 !== null ? currentIv - realizedVol20 : null;
