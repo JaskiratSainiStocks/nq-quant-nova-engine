@@ -31,7 +31,13 @@ interface IvSample {
   iv: number;
 }
 
+interface SpotSample {
+  day: string;
+  spot: number;
+}
+
 const IV_HISTORY_PREFIX = 'datacharts_local_atm_iv_history_v1:';
+const SPOT_HISTORY_PREFIX = 'datacharts_local_spot_history_v1:';
 
 function etDayKey(date = new Date()): string {
   const parts = new Intl.DateTimeFormat('en-CA', {
@@ -57,6 +63,20 @@ function readIvHistory(symbol: string): IvSample[] {
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed)
       ? parsed.filter((row): row is IvSample => Boolean(row) && typeof row.day === 'string' && Number.isFinite(row.iv)).slice(-365)
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function readSpotHistory(symbol: string): SpotSample[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = localStorage.getItem(SPOT_HISTORY_PREFIX + symbol);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.filter((row): row is SpotSample => Boolean(row) && typeof row.day === 'string' && Number.isFinite(row.spot) && row.spot > 0).slice(-365)
       : [];
   } catch {
     return [];
@@ -96,6 +116,7 @@ function exportCsv(rows: ExpirySummary[], symbol: string): void {
 
 export function OptionsAnalyticsPanel({ chain, symbol, spot }: OptionsAnalyticsPanelProps) {
   const [history, setHistory] = useState<IvSample[]>(() => readIvHistory(symbol));
+  const [spotHistory, setSpotHistory] = useState<SpotSample[]>(() => readSpotHistory(symbol));
   const [metric, setMetric] = useState<'term' | 'skew'>('term');
   const summaries = useMemo<ExpirySummary[]>(() => {
     const byExpiry = new Map<string, OptionRow[]>();
@@ -157,6 +178,32 @@ export function OptionsAnalyticsPanel({ chain, symbol, spot }: OptionsAnalyticsP
     });
   }, [symbol, currentIv]);
 
+  useEffect(() => {
+    setSpotHistory(readSpotHistory(symbol));
+  }, [symbol]);
+  useEffect(() => {
+    if (!Number.isFinite(spot) || spot <= 0) return;
+    const day = etDayKey();
+    setSpotHistory((previous) => {
+      const last = previous[previous.length - 1];
+      const next = last?.day === day
+        ? [...previous.slice(0, -1), { day, spot }]
+        : [...previous, { day, spot }].slice(-365);
+      try { localStorage.setItem(SPOT_HISTORY_PREFIX + symbol, JSON.stringify(next)); } catch { /* local history is optional */ }
+      return next;
+    });
+  }, [symbol, spot]);
+
+  const realizedVol20 = spotHistory.length >= 21
+    ? (() => {
+        const observations = spotHistory.slice(-21);
+        const returns = observations.slice(1).map((sample, index) => Math.log(sample.spot / observations[index].spot));
+        const variance = returns.reduce((sum, value) => sum + value * value, 0) / returns.length;
+        return Math.sqrt(variance * 252);
+      })()
+    : null;
+  const ivRvSpread = currentIv !== null && realizedVol20 !== null ? currentIv - realizedVol20 : null;
+
   const ivRank = history.length >= 2 && currentIv !== null
     ? (() => {
         const values = history.map((sample) => sample.iv);
@@ -212,6 +259,21 @@ export function OptionsAnalyticsPanel({ chain, symbol, spot }: OptionsAnalyticsP
           <div className="mt-1 font-mono text-lg font-semibold text-slate-100">{ivPercentile === null ? 'Collecting' : `${ivPercentile.toFixed(0)}%`}</div>
           <div className="mt-1 text-[9px] text-slate-500">Needs five or more daily observations</div>
         </div>
+      </div>
+
+      <div className="rounded border border-line bg-surface-1 p-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h4 className="text-xs font-semibold text-slate-200">IV vs. realized volatility · 20 observations</h4>
+            <p className="mt-1 text-[9px] text-slate-500">RV uses annualized log returns from the latest daily spot values observed while this app is open.</p>
+          </div>
+          <div className="flex gap-4 text-right text-[10px]">
+            <div><div className="text-slate-500">ATM IV</div><div className="font-mono text-slate-100">{fmtIv(currentIv)}</div></div>
+            <div><div className="text-slate-500">Observed RV</div><div className="font-mono text-slate-100">{fmtIv(realizedVol20)}</div></div>
+            <div><div className="text-slate-500">IV − RV</div><div className={ivRvSpread === null ? 'font-mono text-slate-500' : ivRvSpread >= 0 ? 'font-mono text-violet-200' : 'font-mono text-amber-300'}>{fmtIv(ivRvSpread)}</div></div>
+          </div>
+        </div>
+        <div className="mt-2 text-[9px] text-slate-500">{realizedVol20 === null ? `Collecting daily spot observations: ${spotHistory.length}/21` : ivRvSpread !== null && ivRvSpread > 0.03 ? 'Implied volatility is above locally observed realized volatility.' : ivRvSpread !== null && ivRvSpread < -0.03 ? 'Implied volatility is below locally observed realized volatility.' : 'Implied and locally observed realized volatility are near each other.'}</div>
       </div>
 
       <div className="grid gap-3 xl:grid-cols-[1.15fr_0.85fr]">
