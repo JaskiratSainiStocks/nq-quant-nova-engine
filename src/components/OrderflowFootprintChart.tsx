@@ -449,6 +449,38 @@ const EMPTY_PRICE_LINES: ChartPriceLine[] = [];
 const EMPTY_POSITION_ZONES: ChartPositionZone[] = [];
 const EMPTY_PINNED_STRIKES: number[] = [];
 
+interface LiveButterflyAppearance {
+  putColor: string;
+  callColor: string;
+  netColor: string;
+  opacity: number;
+  widthPct: number;
+  heightScale: number;
+  showPuts: boolean;
+  showCalls: boolean;
+  showNet: boolean;
+}
+const LIVE_BUTTERFLY_APPEARANCE_KEY = 'datacharts_live_butterfly_appearance_v1';
+const DEFAULT_LIVE_BUTTERFLY_APPEARANCE: LiveButterflyAppearance = {
+  putColor: '#EDE9FE',
+  callColor: '#8B5CF6',
+  netColor: '#C4B5FD',
+  opacity: 88,
+  widthPct: 100,
+  heightScale: 1,
+  showPuts: true,
+  showCalls: true,
+  showNet: true,
+};
+function readLiveButterflyAppearance(): LiveButterflyAppearance {
+  try {
+    const raw = localStorage.getItem(LIVE_BUTTERFLY_APPEARANCE_KEY);
+    return raw ? { ...DEFAULT_LIVE_BUTTERFLY_APPEARANCE, ...JSON.parse(raw) } : DEFAULT_LIVE_BUTTERFLY_APPEARANCE;
+  } catch {
+    return DEFAULT_LIVE_BUTTERFLY_APPEARANCE;
+  }
+}
+
 export function OrderflowFootprintChart({
   symbol,
   candles,
@@ -1079,6 +1111,16 @@ export function OrderflowFootprintChart({
   );
 
   const [gexVisible, setGexVisible] = useState<boolean>(true);
+  const [liveButterflyAppearance, setLiveButterflyAppearance] = useState<LiveButterflyAppearance>(() => readLiveButterflyAppearance());
+  const [liveButterflyCustomizeOpen, setLiveButterflyCustomizeOpen] = useState(false);
+  const patchLiveButterflyAppearance = (patch: Partial<LiveButterflyAppearance>) => {
+    setLiveButterflyAppearance((current) => {
+      const next = { ...current, ...patch };
+      try { localStorage.setItem(LIVE_BUTTERFLY_APPEARANCE_KEY, JSON.stringify(next)); } catch { /* settings are optional */ }
+      return next;
+    });
+  };
+
   const [localButterflyPair, setLocalButterflyPair] = useState<ButterflyCloudPair | null>(() =>
     readSavedButterflyPair(cloudPrefs),
   );
@@ -8645,10 +8687,10 @@ export function OrderflowFootprintChart({
       chartButterflyGrid &&
       ([0, 1, 2] as const).some((si) => chartButterflyGrid.wings[si] && layout.wingWidths[si] > 0)
     ) {
-      // Keep butterfly wings to the app palette: white, violet, and near-black net.
-      const PUT_COL = '#EDE9FE';
-      const CALL_COL = '#8B5CF6';
-      const NET_COL = '#17131F';
+      // Live butterfly appearance is user-customizable; the default net is light lavender.
+      const PUT_COL = liveButterflyAppearance.putColor;
+      const CALL_COL = liveButterflyAppearance.callColor;
+      const NET_COL = liveButterflyAppearance.netColor;
       const NET_STROKE = '#EDE9FE';
       const VP_COL = PUT_COL;
 
@@ -8691,10 +8733,10 @@ export function OrderflowFootprintChart({
           1.5,
           Math.abs(priceToY(midPriceRef) - priceToY(midPriceRef + wingMeta.medianStrikeStep)),
         );
-        const singleBarH = Math.max(1.5, Math.min(6, strikePitchPx * 0.46));
+        const singleBarH = Math.max(1.5, Math.min(12, strikePitchPx * 0.46 * liveButterflyAppearance.heightScale));
         const hoverBandH = Math.max(singleBarH + 4, Math.min(strikePitchPx * 0.9, 14));
         const maxAbs = Math.max(wingMeta.maxAbs || 1, 1);
-        const halfW = wingW * 0.49;
+        const halfW = wingW * 0.49 * liveButterflyAppearance.widthPct / 100;
 
         ctx.save();
         ctx.beginPath();
@@ -8730,19 +8772,19 @@ export function OrderflowFootprintChart({
           const { put: putV, call: callV, net: netV } = getButterflyExposureValues(r, metric);
           const minDrawVal = maxAbs * 0.001;
 
-          ctx.globalAlpha = isHovBar ? 1 : 0.96;
+          ctx.globalAlpha = isHovBar ? 1 : liveButterflyAppearance.opacity / 100;
           const sideCanBeEitherSign = metric === 'vex' || metric === 'cex';
-          if (putV !== null && (sideCanBeEitherSign ? Math.abs(putV) > minDrawVal : putV < -minDrawVal)) {
+          if (liveButterflyAppearance.showPuts && putV !== null && (sideCanBeEitherSign ? Math.abs(putV) > minDrawVal : putV < -minDrawVal)) {
             const pw = Math.max(1.5, Math.min(halfW, (Math.abs(putV) / maxAbs) * halfW));
             ctx.fillStyle = PUT_COL;
             ctx.fillRect(zeroX - pw, gy - singleBarH * 0.5, pw, singleBarH);
           }
-          if (callV !== null && (sideCanBeEitherSign ? Math.abs(callV) > minDrawVal : callV > minDrawVal)) {
+          if (liveButterflyAppearance.showCalls && callV !== null && (sideCanBeEitherSign ? Math.abs(callV) > minDrawVal : callV > minDrawVal)) {
             const cwW = Math.max(1.5, Math.min(halfW, (Math.abs(callV) / maxAbs) * halfW));
             ctx.fillStyle = CALL_COL;
             ctx.fillRect(zeroX, gy - singleBarH * 0.5, cwW, singleBarH);
           }
-          if (Math.abs(netV) > minDrawVal) {
+          if (liveButterflyAppearance.showNet && Math.abs(netV) > minDrawVal) {
             const nw = Math.max(1.5, Math.min(halfW, (Math.abs(netV) / maxAbs) * halfW));
             ctx.fillStyle = NET_COL;
             ctx.strokeStyle = NET_STROKE;
@@ -9976,6 +10018,7 @@ export function OrderflowFootprintChart({
     showGexLevelLines,
     showWallLines,
     activeButterflyPair,
+    liveButterflyAppearance,
     chartButterflyGrid,
     hasButterflySync,
     wingHover?.cloudId,
@@ -11372,6 +11415,14 @@ export function OrderflowFootprintChart({
                 value={activeButterflyPair}
                 onChange={handleButterflyPairChange}
               />
+              <button
+                type="button"
+                onClick={() => setLiveButterflyCustomizeOpen((open) => !open)}
+                aria-expanded={liveButterflyCustomizeOpen}
+                className={`inline-flex items-center gap-1 rounded border px-2 py-1 text-[10px] font-semibold ${liveButterflyCustomizeOpen ? 'border-violet-400 bg-violet-500/15 text-violet-100' : 'border-line bg-surface-3 text-slate-200 hover:border-violet-400'}`}
+              >
+                <Settings className="h-3 w-3" /> Customize clouds
+              </button>
               {([0, 1, 2] as const).map((slotIdx) => {
                 if (activeButterflyPair[slotIdx] !== 'volume_delta') return null;
                 const savedTf = vpButterflyTfs[slotIdx];
@@ -11412,6 +11463,44 @@ export function OrderflowFootprintChart({
               })}
             </>
           )}
+          {liveButterflyCustomizeOpen && showGexDeltaCol && gexVisible && activeButterflyPair && (
+            <div className="basis-full rounded border border-violet-500/30 bg-surface-2 p-3">
+              <div className="mb-2 flex items-center justify-between">
+                <div>
+                  <div className="text-[11px] font-semibold text-slate-100">Live butterfly cloud settings</div>
+                  <div className="text-[9px] text-slate-500">Applies to the visible Live chart and saves in this browser.</div>
+                </div>
+                <button type="button" onClick={() => setLiveButterflyCustomizeOpen(false)} aria-label="Close cloud settings" className="rounded p-1 text-slate-400 hover:text-white"><X className="h-3.5 w-3.5" /></button>
+              </div>
+              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4 text-[10px]">
+                {([
+                  ['Puts', 'showPuts', 'putColor'],
+                  ['Calls', 'showCalls', 'callColor'],
+                  ['Net', 'showNet', 'netColor'],
+                ] as const).map(([label, visibleKey, colorKey]) => (
+                  <label key={label} className="flex items-center gap-2 rounded border border-line bg-surface-1 px-2 py-1.5 text-slate-300">
+                    <input type="checkbox" checked={liveButterflyAppearance[visibleKey]} onChange={(event) => patchLiveButterflyAppearance({ [visibleKey]: event.target.checked })} className="accent-violet-500" />
+                    <span className="flex-1">{label}</span>
+                    <input type="color" aria-label={`${label} cloud color`} value={liveButterflyAppearance[colorKey]} onChange={(event) => patchLiveButterflyAppearance({ [colorKey]: event.target.value })} className="h-5 w-6 cursor-pointer border-0 bg-transparent p-0" />
+                  </label>
+                ))}
+                <label className="flex items-center gap-2 rounded border border-line bg-surface-1 px-2 py-1.5 text-slate-300">
+                  <span>Opacity {liveButterflyAppearance.opacity}%</span>
+                  <input type="range" min={25} max={100} value={liveButterflyAppearance.opacity} onChange={(event) => patchLiveButterflyAppearance({ opacity: Number(event.target.value) })} className="min-w-0 flex-1 accent-violet-500" />
+                </label>
+                <label className="flex items-center gap-2 rounded border border-line bg-surface-1 px-2 py-1.5 text-slate-300">
+                  <span>Width {liveButterflyAppearance.widthPct}%</span>
+                  <input type="range" min={40} max={100} step={5} value={liveButterflyAppearance.widthPct} onChange={(event) => patchLiveButterflyAppearance({ widthPct: Number(event.target.value) })} className="min-w-0 flex-1 accent-violet-500" />
+                </label>
+                <label className="flex items-center gap-2 rounded border border-line bg-surface-1 px-2 py-1.5 text-slate-300">
+                  <span>Height {liveButterflyAppearance.heightScale.toFixed(1)}×</span>
+                  <input type="range" min={0.5} max={2} step={0.1} value={liveButterflyAppearance.heightScale} onChange={(event) => patchLiveButterflyAppearance({ heightScale: Number(event.target.value) })} className="min-w-0 flex-1 accent-violet-500" />
+                </label>
+                <button type="button" onClick={() => patchLiveButterflyAppearance(DEFAULT_LIVE_BUTTERFLY_APPEARANCE)} className="rounded border border-line bg-surface-1 px-2 py-1.5 text-slate-300 hover:text-white">Reset colors and sizing</button>
+              </div>
+            </div>
+          )}
+
           {/* Indicators Tab / Modal */}
           <div className="relative" ref={settingsRef}>
             {(() => {
