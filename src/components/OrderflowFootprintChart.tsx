@@ -8799,7 +8799,7 @@ export function OrderflowFootprintChart({
       };
 
       const drawVpButterflyWing = (wingMeta: VpWing, zeroX: number, wingW: number) => {
-        const halfW = wingW * 0.49;
+        const halfW = wingW * 0.49 * liveButterflyAppearance.widthPct / 100;
         ctx.save();
         ctx.beginPath();
         ctx.rect(zeroX - halfW - 2, padTop, halfW * 2 + 4, plotH);
@@ -8822,7 +8822,7 @@ export function OrderflowFootprintChart({
           2,
           Math.abs(priceToY(wingMeta.minP) - priceToY(wingMeta.minP + wingMeta.binStep)),
         );
-        const barH = Math.max(1.5, Math.min(7, binPitchPx * 0.72));
+        const barH = Math.max(1.5, Math.min(12, binPitchPx * 0.72 * liveButterflyAppearance.heightScale));
         const maxVol = Math.max(wingMeta.maxVol, 1e-6);
         const maxSideD = Math.max(wingMeta.maxSideDelta, 1e-6);
         const isHoveredVp = wingHover?.cloudId === 'volume_delta';
@@ -8856,22 +8856,22 @@ export function OrderflowFootprintChart({
             const posW = (item.posDelta / totalSide) * totalW;
             const negW = totalW - posW;
             const barY = gy - barH * 0.5;
-            ctx.globalAlpha = isHovDelta ? 1 : item.inVa ? 0.96 : 0.72;
+            ctx.globalAlpha = isHovDelta ? 1 : (item.inVa ? 0.96 : 0.72) * liveButterflyAppearance.opacity / 100;
             if (item.posDelta >= item.negDelta) {
-              if (posW > 0) {
+              if (liveButterflyAppearance.showPuts && posW > 0) {
                 ctx.fillStyle = PUT_COL;
                 ctx.fillRect(zeroX - totalW, barY, posW, barH);
               }
-              if (negW > 0) {
+              if (liveButterflyAppearance.showCalls && negW > 0) {
                 ctx.fillStyle = CALL_COL;
                 ctx.fillRect(zeroX - negW, barY, negW, barH);
               }
             } else {
-              if (negW > 0) {
+              if (liveButterflyAppearance.showCalls && negW > 0) {
                 ctx.fillStyle = CALL_COL;
                 ctx.fillRect(zeroX - totalW, barY, negW, barH);
               }
-              if (posW > 0) {
+              if (liveButterflyAppearance.showPuts && posW > 0) {
                 ctx.fillStyle = PUT_COL;
                 ctx.fillRect(zeroX - posW, barY, posW, barH);
               }
@@ -8881,7 +8881,7 @@ export function OrderflowFootprintChart({
           // RIGHT wing: Volume Profile (gold key levels)
           if (item.vol > maxVol * 0.002) {
             const vw = Math.max(1.5, Math.min(halfW, (item.vol / maxVol) * halfW));
-            ctx.globalAlpha = isHovVol ? 1 : item.isPoc ? 1 : item.inVa ? 0.92 : 0.58;
+            ctx.globalAlpha = (isHovVol ? 1 : item.isPoc ? 1 : item.inVa ? 0.92 : 0.58) * liveButterflyAppearance.opacity / 100;
             ctx.fillStyle = VP_COL;
             ctx.fillRect(zeroX, gy - barH * 0.5, vw, barH);
             if (item.isPoc) {
