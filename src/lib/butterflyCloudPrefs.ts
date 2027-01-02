@@ -348,6 +348,27 @@ export function readLocalMarketFeedButterflyClouds(): ButterflyCloudId[] | null 
   }
 }
 
+export const GREEKS_BUTTERFLY_CLOUDS_KEY = 'datacharts_greeks_butterfly_clouds_v1';
+export const DEFAULT_GREEKS_BUTTERFLY_CLOUDS: ButterflyCloudId[] = [...DEFAULT_MARKET_FEED_BUTTERFLY_CLOUDS];
+
+export function readLocalGreeksButterflyClouds(): ButterflyCloudId[] | null {
+  try {
+    const raw = localStorage.getItem(GREEKS_BUTTERFLY_CLOUDS_KEY);
+    if (raw === null) return null;
+    return sanitizeButterflyCloudList(JSON.parse(raw), 10);
+  } catch {
+    return null;
+  }
+}
+
+export function writeLocalGreeksButterflyClouds(clouds: ButterflyCloudId[]): void {
+  try {
+    localStorage.setItem(GREEKS_BUTTERFLY_CLOUDS_KEY, JSON.stringify(clouds.slice(0, 10)));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
 export function writeLocalMarketFeedButterflyClouds(clouds: ButterflyCloudId[]): void {
   try {
     localStorage.setItem(MARKET_FEED_BUTTERFLY_CLOUDS_KEY, JSON.stringify(clouds.slice(0, 10)));
