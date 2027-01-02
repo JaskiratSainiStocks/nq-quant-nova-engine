@@ -53,6 +53,8 @@ export interface ChartDrawing {
   lineWidth?: number;
   dashed?: boolean;
   showExtensions?: boolean;
+  visible?: boolean;
+  locked?: boolean;
 }
 
 export type SelectedChartObject = { kind: 'drawing'; id: string } | { kind: 'vp_range' } | null;
