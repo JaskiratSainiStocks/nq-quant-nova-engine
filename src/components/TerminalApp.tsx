@@ -136,7 +136,7 @@ const PINNED_GAMMA_STORAGE_KEY = 'deepgex_pinned_gamma_strikes_v1';
 type MainTabId = 'live' | 'backtest' | 'papertrade' | 'market_feed' | 'monte_carlo' | 'risk_engine' | 'quant' | 'settings';
 type LiveSubTab = 'superchart' | 'gex_greeks' | 'multiscreen';
 type MarketFeedSubTab = 'greeks' | 'charts' | 'news';
-type SettingsSubTab = 'health' | 'files' | 'memory';
+type SettingsSubTab = 'health' | 'files' | 'memory' | 'diagnostics';
 
 interface ErrorBoundaryState {
   hasError: boolean;
@@ -184,6 +184,7 @@ function DeepGexTerminalApp() {
   const [liveSubTab, setLiveSubTab] = useState<LiveSubTab>('superchart');
   const [marketFeedSubTab, setMarketFeedSubTab] = useState<MarketFeedSubTab>('greeks');
   const [settingsSubTab, setSettingsSubTab] = useState<SettingsSubTab>('health');
+  const [settingsQuery, setSettingsQuery] = useState('');
   const [selectedSymbol, setSelectedSymbol] = useState<string>('NQ');
   const [archiveSymbol, setArchiveSymbol] = useState<string>('NQ');
   const [archiveAvail, setArchiveAvail] = useState<BacktestAvailabilityResponse | null>(null);
@@ -1978,12 +1979,22 @@ function DeepGexTerminalApp() {
         {activeTab === 'settings' && (
           <div className="space-y-4">
             <div className="dc-panel px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  type="search"
+                  value={settingsQuery}
+                  onChange={(event) => setSettingsQuery(event.target.value)}
+                  placeholder="Search settings…"
+                  aria-label="Search settings tabs"
+                  className="w-44 px-2.5 py-1.5 rounded border border-[var(--dc-border)] bg-white dark:bg-surface-1 text-xs text-slate-900 dark:text-slate-100"
+                />
+                <div className="flex flex-wrap items-center gap-1.5">
                 {[
                   { id: 'health' as const, label: 'Data & Archive' },
                   { id: 'files' as const, label: 'Files & Downloads' },
                   { id: 'memory' as const, label: 'Sync & Storage' },
-                ].map((sub) => (
+                  { id: 'diagnostics' as const, label: 'Diagnostics' },
+                ].filter((sub) => !settingsQuery.trim() || sub.label.toLowerCase().includes(settingsQuery.trim().toLowerCase())).map((sub) => (
                   <button
                     key={sub.id}
                     type="button"
@@ -1997,6 +2008,7 @@ function DeepGexTerminalApp() {
                     {sub.label}
                   </button>
                 ))}
+                </div>
               </div>
               <div className="flex items-center gap-3 text-[11px] font-mono text-slate-400">
                 <span>TZ: {timezone}</span>
@@ -2369,6 +2381,79 @@ function DeepGexTerminalApp() {
                   </div>
                 )}
               </div>
+            )}
+
+            {settingsSubTab === 'diagnostics' && (
+              <section className="dc-panel p-4 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-sm font-semibold text-slate-100">Diagnostics</h3>
+                    <p className="text-xs text-slate-400">Review current app and source status, then export a support report. API secrets are not included.</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const report = {
+                        createdAt: new Date().toISOString(),
+                        app: 'DataCharts',
+                        activeTab,
+                        selectedSymbol,
+                        timezone,
+                        online: navigator.onLine,
+                        sourceCheckRunning: extFreshnessLoading,
+                        externalSources: extFreshness?.sources ?? [],
+                        archiveCoverage: archiveAvail,
+                        footprintCoverage: archiveFootprintDays,
+                        localStorageBytes: (() => {
+                          try {
+                            let bytes = 0;
+                            for (let index = 0; index < localStorage.length; index++) {
+                              const key = localStorage.key(index);
+                              if (key) bytes += (key.length + (localStorage.getItem(key)?.length ?? 0)) * 2;
+                            }
+                            return bytes;
+                          } catch { return null; }
+                        })(),
+                        browser: navigator.userAgent,
+                      };
+                      const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' });
+                      const url = URL.createObjectURL(blob);
+                      const link = document.createElement('a');
+                      link.href = url;
+                      link.download = 'datacharts-diagnostics.json';
+                      link.click();
+                      URL.revokeObjectURL(url);
+                    }}
+                    className="px-3 py-1.5 rounded border border-[var(--dc-border)] dc-subpanel text-xs text-slate-200 hover:text-white"
+                  >
+                    Export diagnostics
+                  </button>
+                </div>
+                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 text-xs">
+                  {[
+                    ['Network', navigator.onLine ? 'Online' : 'Offline'],
+                    ['Current market', selectedSymbol],
+                    ['Time zone', timezone],
+                    ['Source status', extFreshnessLoading ? 'Checking' : extFreshness ? 'Loaded' : 'Not checked'],
+                    ['Local archive', archiveAvail ? 'Coverage loaded' : 'Not loaded'],
+                    ['Storage estimate', (() => {
+                      try {
+                        let bytes = 0;
+                        for (let index = 0; index < localStorage.length; index++) {
+                          const key = localStorage.key(index);
+                          if (key) bytes += (key.length + (localStorage.getItem(key)?.length ?? 0)) * 2;
+                        }
+                        return bytes > 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${(bytes / 1024).toFixed(0)} KB`;
+                      } catch { return 'Unavailable'; }
+                    })()],
+                  ].map(([label, value]) => (
+                    <div key={label} className="dc-subpanel rounded p-3">
+                      <div className="text-slate-500">{label}</div>
+                      <div className="mt-1 font-mono text-slate-200">{value}</div>
+                    </div>
+                  ))}
+                </div>
+              </section>
             )}
 
             {settingsSubTab === 'files' && <DataFilesPanel />}
