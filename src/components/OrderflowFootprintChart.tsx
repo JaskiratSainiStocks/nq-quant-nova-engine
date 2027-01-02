@@ -1764,6 +1764,18 @@ export function OrderflowFootprintChart({
   const [draftDrawing, setDraftDrawing] = useState<ChartDrawing | null>(null);
   const [selectedObject, setSelectedObject] = useState<SelectedChartObject>(null);
   const selectedDrawingId = selectedObject?.kind === 'drawing' ? selectedObject.id : null;
+  const undoLastDrawing = () => {
+    const removed = drawings[drawings.length - 1];
+    if (!removed) return;
+    setRedoDrawings((stack) => [...stack, removed]);
+    setDrawings((current) => current.slice(0, -1));
+  };
+  const redoLastDrawing = () => {
+    const restored = redoDrawings[redoDrawings.length - 1];
+    if (!restored) return;
+    setDrawings((current) => [...current, restored]);
+    setRedoDrawings((stack) => stack.slice(0, -1));
+  };
   const [hoveredDrwCursor, setHoveredDrwCursor] = useState<'ns-resize' | 'ew-resize' | 'move' | null>(null);
 
   // Resting Order Book, Pull/Stack Diff, Spoof Detection & Compressed IDB Depth State
@@ -12763,13 +12775,13 @@ export function OrderflowFootprintChart({
                   <button
                     type="button"
                     disabled={!drawings.length}
-                    onClick={() => setDrawings((prev) => { const removed = prev[prev.length - 1]; if (removed) setRedoDrawings((stack) => [...stack, removed]); return prev.slice(0, -1); })}
+                    onClick={undoLastDrawing}
                     className="inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded bg-surface-3 text-slate-300 hover:bg-surface-4 disabled:opacity-30"
                   >
                     <Undo2 className="w-3 h-3" />
                     <span>Undo</span>
                   </button>
-                  <button type="button" disabled={!redoDrawings.length} onClick={() => setRedoDrawings((stack) => { const restored = stack[stack.length - 1]; if (restored) setDrawings((prev) => [...prev, restored]); return stack.slice(0, -1); })} className="inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded bg-surface-3 text-slate-300 hover:bg-surface-4 disabled:opacity-30">
+                  <button type="button" disabled={!redoDrawings.length} onClick={redoLastDrawing} className="inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded bg-surface-3 text-slate-300 hover:bg-surface-4 disabled:opacity-30">
                     <span>Redo</span>
                   </button>
                   <button
