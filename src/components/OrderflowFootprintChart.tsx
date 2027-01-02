@@ -796,6 +796,43 @@ export function OrderflowFootprintChart({
     void loadGexStabilityConfig();
   }, [loadGexStabilityConfig]);
   const [indicatorSearch, setIndicatorSearch] = useState<string>('');
+  const [indicatorOrder, setIndicatorOrder] = useState<string[]>(() => {
+    const fallback = ['vwap', 'rsi', 'cvd', 'ema', 'dom', 'hvn'];
+    try {
+      const saved = JSON.parse(localStorage.getItem('datacharts_indicator_order_v1') || 'null');
+      return Array.isArray(saved) ? [...new Set(saved.filter((id): id is string => fallback.includes(id)))].concat(fallback.filter((id) => !saved.includes(id))) : fallback;
+    } catch { return fallback; }
+  });
+  useEffect(() => {
+    try { localStorage.setItem('datacharts_indicator_order_v1', JSON.stringify(indicatorOrder)); } catch { /* optional preference */ }
+  }, [indicatorOrder]);
+  const moveIndicator = (id: string, direction: -1 | 1) => {
+    setIndicatorOrder((current) => {
+      const fallback = ['vwap', 'rsi', 'cvd', 'ema', 'dom', 'hvn'];
+      const order = [...current, ...fallback.filter((key) => !current.includes(key))];
+      const index = order.indexOf(id);
+      const target = index + direction;
+      if (index < 0 || target < 0 || target >= order.length) return order;
+      [order[index], order[target]] = [order[target], order[index]];
+      return order;
+    });
+  };
+  const applyIndicatorPreset = (preset: string) => {
+    const enabled = (ids: string[]) => {
+      setVwapCfg((p) => ({ ...p, enabled: ids.includes('vwap'), visible: true }));
+      setRsiCfg((p) => ({ ...p, enabled: ids.includes('rsi'), visible: true }));
+      setEmaCfg((p) => ({ ...p, enabled: ids.includes('ema'), visible: true }));
+      setHvnCfg((p) => ({ ...p, enabled: ids.includes('hvn'), visible: true }));
+      setDomCfg((p) => ({ ...p, enabled: ids.includes('dom'), visible: true }));
+      setShowDomCol(ids.includes('dom'));
+      setShowCvdPane(ids.includes('cvd'));
+      setCvdVisible(true);
+    };
+    if (preset === 'orderflow') enabled(['cvd', 'dom', 'hvn']);
+    else if (preset === 'trend') enabled(['vwap', 'ema', 'rsi']);
+    else if (preset === 'volatility') enabled(['vwap', 'rsi', 'hvn']);
+    else enabled(['vwap', 'cvd', 'ema', 'hvn']);
+  };
   const [styleCfg, setStyleCfg] = useState<ChartStyleCfg>(() => {
     const raw = savedPrefs.styleCfg as Partial<ChartStyleCfg> | undefined;
     return {
@@ -11438,6 +11475,14 @@ export function OrderflowFootprintChart({
                 {/* All Indicators Directory (Strictly VWAP, RSI, CVD, EMA, DOM) */}
                 {indicatorsTab === 'all' && (
                   <div className="space-y-2.5">
+                    <div className="mb-2 flex flex-wrap items-center gap-2">
+                      <label className="flex items-center gap-1 text-[10px] text-slate-400">Preset
+                        <select aria-label="Indicator preset" defaultValue="balanced" onChange={(event) => applyIndicatorPreset(event.target.value)} className="rounded border border-line bg-surface-0 px-2 py-1 text-[10px] text-slate-200">
+                          <option value="balanced">Balanced</option><option value="orderflow">Orderflow</option><option value="trend">Trend</option><option value="volatility">Volatility</option>
+                        </select>
+                      </label>
+                      <span className="text-[9px] text-slate-500">Use arrows on each row to reorder.</span>
+                    </div>
                     <div className="relative">
                       <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                       <input
@@ -11516,13 +11561,14 @@ export function OrderflowFootprintChart({
                             onVis: () => setHvnCfg((p) => ({ ...p, visible: !p.visible })),
                           },
                         ]
+                          .sort((a, b) => indicatorOrder.indexOf(a.id) - indicatorOrder.indexOf(b.id))
                       )
                         .filter((row) => {
                           const q = indicatorSearch.trim().toLowerCase();
                           if (!q) return true;
                           return row.title.toLowerCase().includes(q) || row.subtitle.toLowerCase().includes(q);
                         })
-                        .map((row) => (
+                        .map((row, rowIndex) => (
                           <div
                             key={row.id}
                             className="px-2.5 py-2 rounded border border-line bg-surface-1 flex items-center justify-between gap-2"
@@ -11542,6 +11588,8 @@ export function OrderflowFootprintChart({
                               </div>
                             </label>
                             <div className="flex items-center gap-1 shrink-0">
+                              <button type="button" disabled={rowIndex === 0} onClick={() => moveIndicator(row.id, -1)} aria-label={`Move ${row.title} up`} className="rounded border border-line bg-surface-3 px-1 text-[10px] text-slate-400 hover:text-white disabled:opacity-30">↑</button>
+                              <button type="button" disabled={rowIndex === 5} onClick={() => moveIndicator(row.id, 1)} aria-label={`Move ${row.title} down`} className="rounded border border-line bg-surface-3 px-1 text-[10px] text-slate-400 hover:text-white disabled:opacity-30">↓</button>
                               <button
                                 type="button"
                                 onClick={row.onVis}
