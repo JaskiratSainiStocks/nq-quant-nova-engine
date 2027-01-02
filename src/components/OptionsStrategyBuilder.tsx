@@ -73,6 +73,18 @@ export function OptionsStrategyBuilder({ chain, symbol, spot }: OptionsStrategyB
   }, [legs, spot]);
 
   const netDebit = legs.reduce((total, leg) => total + (leg.side === 'long' ? 1 : -1) * leg.premium * leg.quantity * 100, 0);
+  const netGreeks = useMemo(() => legs.reduce((total, leg) => {
+    const row = expRows.find((item) => item.right === leg.right && item.strike === leg.strike);
+    if (!row) return total;
+    const signedContracts = (leg.side === 'long' ? 1 : -1) * leg.quantity * 100;
+    return {
+      delta: total.delta + row.delta * signedContracts,
+      gamma: total.gamma + row.gamma * signedContracts,
+      vega: total.vega + (row.vega ?? 0) * signedContracts,
+      theta: total.theta + (row.theta ?? 0) * signedContracts,
+    };
+  }, { delta: 0, gamma: 0, vega: 0, theta: 0 }), [legs, expRows]);
+
   const updateLeg = (id: string, patch: Partial<StrategyLeg>) => setLegs((current) => current.map((leg) => leg.id === id ? { ...leg, ...patch } : leg));
   const updateRight = (id: string, right: 'C' | 'P', strike: number) => {
     const row = expRows.find((item) => item.right === right && item.strike === strike);
@@ -112,6 +124,21 @@ export function OptionsStrategyBuilder({ chain, symbol, spot }: OptionsStrategyB
             {expirations.map((item) => <option key={item} value={item}>{item}</option>)}
           </select>
         </label>
+      </div>
+
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {([
+          ['Net delta', netGreeks.delta.toFixed(2), 'share-equivalent'],
+          ['Net gamma', netGreeks.gamma.toFixed(3), 'per $1 move'],
+          ['Net vega', netGreeks.vega.toFixed(2), 'per 1 vol-point'],
+          ['Net theta', netGreeks.theta.toFixed(2), 'per day'],
+        ] as const).map(([label, value, unit]) => (
+          <div key={label} className="dc-subpanel rounded p-2.5">
+            <div className="text-[10px] text-slate-500">{label}</div>
+            <div className="mt-1 font-mono text-xs text-slate-100">{value}</div>
+            <div className="text-[9px] text-slate-500">{unit} · chain estimate</div>
+          </div>
+        ))}
       </div>
 
       <div className="flex flex-wrap gap-2">
